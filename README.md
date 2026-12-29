@@ -2,6 +2,8 @@
 
 A 3D cartoon stunt driving game. Jump the gaps, dodge the hammers, and try to land on your wheels.
 
+**[Play it in your browser](https://hotwreck.vercel.app)**
+
 ![The Hot Wreck main screen](docs/home.jpg)
 
 - **4 maps:** Earth, Snow, Lava Falls and a Cruise Ship
@@ -64,6 +66,12 @@ There are only two pedals. Get to the end of the level without wrecking your car
 
 The game is still being made, so there is no ready-made app to download yet.
 
+To update the web version after a change, run this and push the `web` folder:
+
+```
+godot --headless --path . --export-release Web web/index.html
+```
+
 ## What is in the folders
 
 | Folder | What it is |
@@ -71,6 +79,7 @@ The game is still being made, so there is no ready-made app to download yet.
 | `scripts` | The game itself, written in GDScript |
 | `tests` | Checks for the buttons, and proof that every level can be won with every car |
 | `pictures` | Map pictures used in the menus |
+| `web` | The browser version, which Vercel shows |
 | `docs` | Pictures for this page |
 | `design` | Screenshots from along the way |
 | `old_flat_version` | Older versions, kept for reference |
