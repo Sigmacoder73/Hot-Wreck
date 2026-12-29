@@ -106,6 +106,13 @@ func show_screen(id: String) -> void:
 var _far := -1.0; var _high := 0.0
 func _light(look: Dictionary) -> void:
 	_air.background_color = Color(look.sky[0]); _air.ambient_light_color = Color(look.shade); _air.ambient_light_energy = look.shade_power; _sun.light_color = Color(look.sun); _sun.light_energy = look.sun_power
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility": _soften_sun()
+## Browsers add the sunlight on top of an already finished picture, which comes out far too bright.
+## This makes the sun just strong enough that shade + sun gives the same colour as on a PC or phone.
+func _soften_sun() -> void:
+	var s := _sun.light_color.srgb_to_linear() * _sun.light_energy; var a := _air.ambient_light_color.srgb_to_linear() * _air.ambient_light_energy; var c := Color()
+	for i in 3: c[i] = pow(maxf(0, pow(a[i] + s[i], 1 / 2.2) - pow(a[i], 1 / 2.2)), 2.2)
+	var top := maxf(maxf(c.r, c.g), maxf(c.b, 0.001)); _sun.light_energy = top; c = Color(c.r / top, c.g / top, c.b / top); _sun.light_color = c.linear_to_srgb()
 func start(i: int) -> void:
 	n = i; map = defs[i].theme; L = Level.new(defs[i], save.get("car", "buggy")); world.load_level(L); ui.start_level(i, L); restart(); world.play_intro()
 ## From the very start of the level.

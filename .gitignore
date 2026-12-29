@@ -11,6 +11,8 @@ build/*
 *.idsig
 *.exe
 *.pck
+# ...but the web version needs its game file
+!web/index.pck
 
 # Private: never upload these
 *.keystore
