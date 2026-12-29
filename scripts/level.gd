@@ -42,6 +42,8 @@ var hazards: Array[Dictionary] = []
 var boosts: Array[Vector3] = []
 var ice: Array[Vector2] = []
 var bouncers: Array[Vector3] = []
+var cans: Array[Vector2] = []      ## petrol cans
+var can_grid := {}
 var tricks: Array[Vector3] = []    ## gold trick pads
 var stops: Array[Vector2] = []     ## checkpoints. The first one is the start line
 var mgrid := {}; var hgrid := {}   ## moving parts and dangers, sorted by place
@@ -89,6 +91,34 @@ func _init(def: Dictionary, with_car := "buggy") -> void:
 		for c in range(floori((minf(s.x1, s.x2) - 40) / 150), floori((maxf(s.x1, s.x2) + 40) / 150) + 1):
 			if not grid.has(c): grid[c] = [] as Array[Seg]
 			grid[c].append(s)
+	_put_cans()
+
+## PETROL: a can in every stretch after the first, on the longest flat run-up, where cars drive instead of fly, and one high above every trick pad, for cars that hit it with some speed.
+func _put_cans() -> void:
+	for k in range(1, stops.size()):
+		var a := stops[k].x + 120; var b := (stops[k + 1].x if k < stops.size() - 1 else finish_x) - 120; var best := INF; var at := 0.0; var x := a
+		while x < b:
+			if _calm(x):
+				var run := 0.0; var p := polys[poly_at(x)]   # how much flat road comes before it
+				while run < 600 and x - run - 40 > p[0].x and absf(road_y(x - run - 40) - road_y(x)) < 1: run += 40
+				if -run < best: best = -run; at = x
+			x += 40
+		if best == INF: at = stops[k].x + 45   # no good spot: right after the flag
+		cans.append(Vector2(at, road_y(at) - 34))
+	for p in tricks:
+		var up := 610.0 * sqrt(gravity / GRAVITY); cans.append(Vector2(p.x + 40 + Sim.TRICK_SPEED * up / gravity, p.y - up * up / 2 / gravity - 20))
+	for i in cans.size():
+		for c in range(floori((cans[i].x - 150) / 300), floori((cans[i].x + 150) / 300) + 1):
+			if not can_grid.has(c): can_grid[c] = []
+			can_grid[c].append(i)
+## Flat, solid road here, with nothing dangerous or bouncy close by?
+func _calm(x: float) -> bool:
+	var p := polys[poly_at(x)]
+	if x < p[0].x + 110 or x > p[-1].x - 110: return false
+	for d in [-100, -50, 50, 100]: if absf(road_y(x + d) - road_y(x)) > 1: return false
+	for m in mgrid.get(floori(x / 600), []): if absf(m.x - x) < 330: return false
+	for h in hgrid.get(floori(x / 600), []): if absf(h.x - x) < 260: return false
+	return not (bouncers + tricks).any(func(q): return x > q.x - 120 and x < q.x + q.z + 120)
 
 ## TRICK PADS: gold pads that throw any car high enough for an easy flip.
 ## A single one comes along every few stretches, and every level ends with two.

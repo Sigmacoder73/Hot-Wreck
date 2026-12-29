@@ -62,6 +62,7 @@ func _finish_slice() -> void:
 	for h in L.hazards: if mine.call(h.x): _making.jobs.append(_add_hazard.bind(h, home))
 	for q in L.boosts: if mine.call(q.x): _making.jobs.append(_add_boost.bind(q, home))
 	for q in L.bouncers: if mine.call(q.x): _making.jobs.append(_add_bouncer.bind(q, home))
+	for i in L.cans.size(): if mine.call(L.cans[i].x): _making.jobs.append(_add_can.bind(i, home))
 	for q in L.tricks: if mine.call(q.x): _making.jobs.append(_add_trick.bind(q, home))
 	for i in range(1, L.stops.size()): if mine.call(L.stops[i].x): _making.jobs.append(_add_stop.bind(i, home))
 	_making = null; _task = -1
@@ -243,6 +244,18 @@ func _add_bouncer(b: Vector3, home: Maps) -> void:
 	for i in 3: for k in 3: v.block(at(b.x + b.z * (0.2 + i * 0.3) - 7, b.y + 16 - k * 5, 1.75), at(b.x + b.z * (0.2 + i * 0.3) + 7, b.y + 13 - k * 5, 2.0), Toon.STEEL, 0.05)
 	home.add_child(Toon.part(v.finish()))
 
+## A petrol can: red, with a handle, a spout and a drop on the front.
+var taken := {}   ## cans that are gone in this run, shared with fuel.gd
+static var _can_mesh: ArrayMesh
+func _add_can(i: int, home: Maps) -> void:
+	if _can_mesh == null:
+		var v := Toon.new(); v.extrude(PackedVector2Array([Vector2(-0.95, -1.15), Vector2(0.95, -1.15), Vector2(0.95, 0.75), Vector2(0.4, 1.2), Vector2(-0.95, 1.2)]), -0.42, 0.42, 0.14, Toon.RED)
+		v.extrude(Toon.rrect(Vector2(-0.75, 1.5), Vector2(0.25, 1.76), 0.1), -0.16, 0.16, 0.05, Toon.DARK); for x in [-0.66, 0.14]: v.block(Vector3(x - 0.1, 1.1, -0.14), Vector3(x + 0.1, 1.6, 0.14), Toon.DARK, 0.04)
+		v.extrude(PackedVector2Array([Vector2(0.55, 0.9), Vector2(0.85, 0.75), Vector2(1.35, 1.5), Vector2(1.1, 1.66)]), -0.16, 0.16, 0.05, Toon.AMBER)
+		var drop := PackedVector2Array([Vector2(0, 0.72)]); for k in 13: var q := lerpf(0.62, TAU / 2 + PI - 0.62, k / 12.0) + PI / 2; drop.append(Vector2(cos(q) * 0.44, -0.24 + sin(q) * 0.44))
+		v.extrude(drop, 0.4, 0.5, 0.03, Color.WHITE); _can_mesh = v.finish()
+	var node := Toon.part(_can_mesh); node.scale = Vector3.ONE * 0.95; home.add_child(node); _moves({can = i, node = node}, home)
+
 ## A gold trick pad with a sign, so you can see a flip coming.
 func _add_trick(b: Vector3, home: Maps) -> void:
 	var v := Toon.new(); var n := 5
@@ -309,7 +322,9 @@ func sync(S: Sim, look: Vector2, zoom: float, shake: float, bits: Array[Dictiona
 	_lean_v += ((push * 0.0001 - _lean) * 90 - _lean_v * 8) * dt; _lean += _lean_v * dt; _car.body.rotation.z = _lean
 	for i in 4: _car.wheels[i].rotation.z = -S.wheel[i / 2] + S.a
 	for d in _moving:
-		if d.has("m"):
+		if d.has("can"):
+			var c := L.cans[d.can]; d.node.visible = not taken.has(d.can); d.node.position = at(c.x, c.y - 4 - sin(clock * 3 + d.can) * 4); d.node.rotation.y = sin(clock * 1.8 + d.can) * 0.45
+		elif d.has("m"):
 			var m: Dictionary = d.m; var q := S.mover_pose(m)
 			if m.k == "platform": d.node.position = at(q.x, q.y)
 			elif m.k == "crumble": d.node.position = at(m.x, q.y + (sin(clock * 60 + m.x) * 1.2 if q.touched else 0.0)); d.node.visible = q.y < L.kill_y + 500

@@ -3,23 +3,30 @@ extends SceneTree
 ## If every stretch can be won from a standstill, the whole level can. Run again after changing a car or a level.
 ## Run: godot --headless --path . --script res://tests/find_win.gd -- 3 buggy            (level, car)
 ##      godot --headless --path . --script res://tests/find_win.gd -- 3 buggy 4,7        (only stretches 4 and 7)
+var can := Vector2(INF, 0)   ## the can in this stretch
 const KEY := {"G": 1, ".": 0, "B": -1}
 var L: Level
-func copy(S: Sim) -> Sim:
-	var C := Sim.new(L)
-	for k in ["t", "dead", "win", "ground", "power", "spin", "flips", "flip_dir", "trick", "x", "y", "a", "mvx", "mvy", "w"]: C.set(k, S.get(k))
+## The same car physics, but driving past a petrol can without taking it counts as a crash.
+class Picker extends Sim:
+	var has_can := false
+func copy(S: Picker) -> Picker:
+	var C := Picker.new(L)
+	for k in ["t", "dead", "win", "ground", "power", "spin", "flips", "flip_dir", "trick", "x", "y", "has_can", "a", "mvx", "mvy", "w"]: C.set(k, S.get(k))
 	for k in ["px", "py", "vx", "vy", "s", "wheel"]: C.set(k, S.get(k).duplicate())
 	return C
 ## Holds one button for a quarter of a second. Returns 1 when the stretch is won, -1 after a crash.
-func hold(S: Sim, ch: String, goal: float) -> int:
+func hold(S: Picker, ch: String, goal: float) -> int:
 	for i in 60:
 		S.step(KEY[ch])
 		if S.dead: return -1
+		if not S.has_can and can.x < INF:
+			if absf(can.x - S.x) < L.car.wb + 30 and absf(can.y - S.y) < 84: S.has_can = true
+			elif S.x > can.x + L.car.wb + 40: return -1
 		if S.x > goal: return 1
 	return 0
 ## Tries one line, and steps back a little whenever it crashes. cruise = the speed this driver likes.
 func drive(stop: int, goal: float, cruise: float, limit: int, level := false) -> Array:
-	var stack: Array = []; var S0 := Sim.new(L, stop); var seen := {}
+	var stack: Array = []; var S0 := Picker.new(L, stop); var seen := {}
 	for ch in [".", "B", "G"]: stack.append([S0, "", ch])
 	while stack.size() and limit > 0:
 		var n: Array = stack.pop_back(); limit -= 1; var S := copy(n[0]); var r := hold(S, n[2], goal); var path: String = n[1] + n[2]
@@ -35,7 +42,7 @@ func drive(stop: int, goal: float, cruise: float, limit: int, level := false) ->
 		for ch in (["B", ".", "G"] if S.mvx < cruise else ["B", "G", "."] if S.mvx < cruise + 130 else ["G", ".", "B"]): stack.append([S, path, ch])
 	return []
 func beam(stop: int, goal: float, width: int, wide: bool) -> Array:
-	var all: Array = [[Sim.new(L, stop), ""]]
+	var all: Array = [[Picker.new(L, stop), ""]]
 	for k in 130:
 		var next: Array = []
 		for b in all:
@@ -53,7 +60,7 @@ func beam(stop: int, goal: float, width: int, wide: bool) -> Array:
 	return []
 ## The way a person takes a ferry or a lift: wait, drive on, brake, ride along, drive off.
 func ride(stop: int, goal: float) -> Array:
-	var wait := Sim.new(L, stop)
+	var wait := Picker.new(L, stop)
 	for a in 24:
 		var on := copy(wait)
 		for b in 9:
@@ -75,6 +82,8 @@ func _init() -> void:
 	for k in L.stops.size():
 		if a.size() > 2 and not str(k + 1) in a[2].split(","): continue
 		var goal := L.stops[k + 1].x if k < L.stops.size() - 1 else L.finish_x; var got: Array = []
+		can = Vector2(INF, 0)
+		for c in L.cans: if c.x > L.stops[k].x and c.x < goal and absf(c.y - L.road_y(c.x)) < 60: can = c
 		if L.movers.any(func(m): return m.k == "platform" and m.x > L.stops[k].x and m.x < goal): got = ride(k, goal)
 		for cruise in ([] if got else [9999.0, 560.0, 470.0, 400.0, 330.0, 270.0]):
 			got = drive(k, goal, cruise, 350, true)

@@ -46,7 +46,7 @@ func crates() -> void:
 	for i in 1000: n[Prizes.roll((i + 0.5) / 1000)] += 1
 	check("crates: 70%% car, 15%% Blaze, 10%% Frozen, 5%% Galaxy (%s)" % n, n.car == 700 and n.blaze == 150 and n.frozen == 100 and n.galaxy == 50)
 	var t: float = Prizes.limit(Level.par_of(g.defs[2], g.save.car))
-	check("no crate after a crash", finish(2, 20, 2, true) == 0); check("no crate when too slow", finish(2, t + 1, 2) == 0); check("no crate with one flip", finish(2, 20, 1) == 0); check("no crate after going back to a flag", finish(2, 20, 2, false, true) == 0)
+	check("last level of a map: no crate after a crash", finish(4, 20, 2, true) == 0); check("other levels: a crash is fine", finish(2, 20, 2, true) == 1); g.save.crates -= 1; check("no crate when too slow", finish(2, t + 1, 2) == 0); check("no crate with one flip", finish(2, 20, 1) == 0); check("no crate after going back to a flag", finish(4, 20, 2, false, true) == 0)
 	check("levels 1 and 2 give two crates", finish(0, 20, 2) + finish(1, 20, 3) == 2); check("and never more", finish(0, 20, 2) + finish(1, 20, 2) == 0); check("later levels still do", finish(2, t - 1, 2) == 1)
 	await wait(0.6); await tap(g.ui._crate_button); await wait(0.8); check("the win screen leads to the crates", g.screen == "crate" and g.lab.has_crate()); g.open_crate(0.2); check("a skin is saved before the crate even opens", g.save.skins == ["frozen"] and g.save.crates == 2)
 	g.open_crate(0.0); check("tapping twice opens only one", g.save.crates == 2); await wait(2.2); check("then you see it on your car", not g.lab.has_crate() and g.lab.car.body.material_override is ShaderMaterial)
@@ -58,6 +58,14 @@ func crates() -> void:
 	g.paint("sedan", Color("ff0000"), true); check("painting goes over a skin", g.save.skin.is_empty() and g.save.paint.sedan == "ff0000")
 	g.start(0); var s := Sim.new(g.L); for i in 40: s.step(0)
 	s.spin = TAU * 2; s.ground = 0.07; s.step(0); check("a double flip counts as two", s.flips == 2)
+	# petrol
+	g.start(0); check("you start with a full tank", g.fuel.left == 100.0); g.fuel.left = 30.0; g._flag_fuel = null; skip(g.L.cans[0].x - 90); g.keys.gas = true
+	for i in 120:
+		await process_frame
+		if g.fuel.taken.size(): break
+	check("driving into a can fills the tank", g.fuel.left > 80 and g.fuel.taken.size() == 1); g._flag_fuel = Fuel.new(g.L, g.fuel); g.fuel.left = 5; g.fuel.taken[1] = true; g.to_stop(); check("a crash gives back the petrol you had at the flag", g.fuel.left > 80 and g.fuel.taken.size() == 1)
+	g.restart(); check("starting again fills the tank and puts the cans back", g.fuel.left == 100.0 and g.fuel.taken.is_empty())
+	g.keys.gas = false; await wait(0.6); g.fuel.left = 0.05; g.keys.gas = true; await wait(2.5); check("an empty tank ends the run", g.screen == "empty"); await shot("empty"); g.keys.gas = false; await tap(find("Try again")); await wait(0.3); check("Try again starts from the beginning", g.screen == "play" and g.stop == 0 and g.fuel.left > 99)
 	g.start(0); var pad: Vector3 = g.L.tricks[0]; skip(pad.x - 160); g.flips = 0; g.keys.gas = true
 	for i in 300:
 		await process_frame

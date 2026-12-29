@@ -21,7 +21,7 @@ var _tip_tween: Tween; var _shout_tween: Tween
 
 func _ready() -> void:
 	bold.base_font = ThemeDB.fallback_font; bold.variation_embolden = 0.7
-	_make_home(); _make_maps(); _make_garage(); _make_levels(); _make_crate(); _make_hud(); _make_pause(); _make_win(); _make_help(); _make_doors()
+	_make_home(); _make_maps(); _make_garage(); _make_levels(); _make_crate(); _make_hud(); _make_pause(); _make_win(); _make_empty(); _make_help(); _make_doors()
 	get_viewport().size_changed.connect(_fit_safe_area); _fit_safe_area()
 
 ## Bubbly headline lettering, the same letters as the 3D signs. cell is the size of one letter step.
@@ -161,7 +161,7 @@ func _make_levels() -> void:
 	var pill := PanelContainer.new(); pill.add_theme_stylebox_override("panel", box(INK, 24, 0)); pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; _driving = label("", 25, PAPER); pill.add_child(_driving); col.add_child(pill)
 
 func fill_levels(defs: Array, map: int, open: Callable, stars: Dictionary, car: String, early_left: bool) -> void:
-	_levels_title.set_text(Maps.NAMES[map].to_upper()); _levels_back.texture = load("res://pictures/map%d.png" % map); _driving.text = "To win a crate: beat the crate time with no crashes and %d flips. Gold pads make flips easy!" % Prizes.FLIPS; _change_car.text = "Car: %s" % Level.CARS[car].name
+	_levels_title.set_text(Maps.NAMES[map].to_upper()); _levels_back.texture = load("res://pictures/map%d.png" % map); _driving.text = "Win a crate: beat its time with %d flips. Last level: no crashes too!" % Prizes.FLIPS; _change_car.text = "Car: %s" % Level.CARS[car].name
 	for old in _grid.get_children(): _grid.remove_child(old); old.queue_free()
 	var mine: Array = range(defs.size()).filter(func(i): return defs[i].theme == map); _grid.columns = mine.size()
 	for i: int in mine:
@@ -423,7 +423,7 @@ func _make_hud() -> void:
 		var b := _icon(d[0], func(): pass); b.mouse_filter = Control.MOUSE_FILTER_IGNORE; row.add_child(b); icons[d[0]] = {button = b, action = d[1]}
 	_tip = PanelContainer.new(); _tip.add_theme_stylebox_override("panel", box(PAPER, 22)); _tip_text = label("", 25); _tip.add_child(_tip_text); _tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tip_row := CenterContainer.new(); tip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE; tip_row.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE); tip_row.offset_top = 112; tip_row.add_child(_tip); _hud.add_child(tip_row)
-	_make_dial(); _shout = pix("", 12, Color("ffd23f"), 6); _shout.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_make_dial(); _make_tank(); _shout = pix("", 12, Color("ffd23f"), 6); _shout.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_shout.offset_top = 175; _shout.offset_bottom = 300; _shout.modulate.a = 0; _hud.add_child(_shout)
 
 ## A little road that shows how far you are, with a dot for every checkpoint.
@@ -461,6 +461,27 @@ func _make_dial() -> void:
 func set_speed(v: float, top: float) -> void:
 	if absf(v - _kmh) < 0.05 and top == _top: return
 	_kmh = v; _top = top; _dial_text.text = "%d km/h" % roundi(v); _dial.queue_redraw()
+
+## The fuel meter, next to the speedometer: E is empty, F is full.
+var _tank: Control; var _fuel := 100.0; var _pop := 0.0
+func _make_tank() -> void:
+	_tank = Control.new(); _tank.mouse_filter = Control.MOUSE_FILTER_IGNORE; _tank.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM); _tank.offset_left = 96; _tank.offset_right = 226; _tank.offset_top = -112; _tank.offset_bottom = -10; _tank.pivot_offset = Vector2(65, 102); _hud.add_child(_tank)
+	var face := box(PAPER, 65, 5); face.corner_radius_bottom_left = 26; face.corner_radius_bottom_right = 26; var alarm := box(Color("ffb3a8"), 65, 5); alarm.corner_radius_bottom_left = 26; alarm.corner_radius_bottom_right = 26
+	_tank.draw.connect(func():
+		var o := Vector2(65, 68); var low := _fuel < Fuel.LOW; _tank.draw_style_box(alarm if low and int(Time.get_ticks_msec() / 250) % 2 else face, Rect2(0, 0, 130, 102)); var end := PI + _fuel / Fuel.FULL * PI
+		_tank.draw_arc(o, 48, PI, TAU, 24, Color("c3c9e4"), 9); if _fuel > 1: _tank.draw_arc(o, 48, PI, end, 24, RED if low else AMBER if _fuel < 50 else Color("4ccf7a"), 9)
+		_tank.draw_line(o - Vector2(42, 0), o - Vector2(54, 0), RED, 5); _tank.draw_line(o, o + Vector2.from_angle(end) * 38, INK, 6); _tank.draw_circle(o, 8, RED)
+		var f := _tank.get_theme_default_font(); _tank.draw_string(f, Vector2(13, 94), "E", HORIZONTAL_ALIGNMENT_LEFT, -1, 21, RED); _tank.draw_string(f, Vector2(103, 94), "F", HORIZONTAL_ALIGNMENT_LEFT, -1, 21, INK)
+		_tank.draw_style_box(box(RED, 4, 3), Rect2(54, 78, 20, 19)); _tank.draw_line(Vector2(57, 76), Vector2(66, 76), INK, 3); _tank.draw_line(Vector2(73, 80), Vector2(79, 73), INK, 4))
+func set_fuel(v: float) -> void: _fuel = v; _tank.queue_redraw()
+## A small jump of the meter when you pick up a can.
+func fuel_pop() -> void: _tank.scale = Vector2.ONE * 1.3; create_tween().tween_property(_tank, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+var _empty_info: Label
+func _make_empty() -> void:
+	var v := _card("empty"); v.add_child(pix("OUT OF PETROL", 7, RED)); _empty_info = _add(v, label("", 24))
+	v.add_child(button("Try again", restart_pressed.emit, true, Vector2(0, 80))); var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 15); v.add_child(row)
+	for d in [["Levels", "levels"], ["Car", "garage"], ["Home", "home"]]: var b := button(d[0], goto.emit.bind(d[1])); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row.add_child(b)
+func show_empty(t: float) -> void: _empty_info.text = "Your run ended after %s.\nPick up the red cans to keep going!" % clock(t)
 
 ## Which corner button is under this point? Returns its signal, or null.
 func icon_at(p: Vector2) -> Variant:
@@ -545,7 +566,7 @@ var _crate_button: Button
 func set_won_prizes(crates: int, new_car: String) -> void: _crate_button.visible = crates > 0; _crate_button.text = "Open your crate!" if crates == 1 else "Open your crates (%d)" % crates; _new_car.visible = new_car != ""; _new_car.text = "New car: %s!" % new_car
 
 func show_screen(id: String) -> void:
-	for k in screens: screens[k].visible = k == id or (k == "hud" and id in ["play", "paused", "won"])
+	for k in screens: screens[k].visible = k == id or (k == "hud" and id in ["play", "paused", "won", "empty"])
 	if _cards.has(id): _drop(id)
 
 func start_level(n: int, L: Level) -> void:

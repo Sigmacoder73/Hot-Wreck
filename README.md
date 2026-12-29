@@ -10,6 +10,7 @@ A 3D cartoon stunt driving game. Jump the gaps, dodge the hammers, and try to la
 - **20 levels** with checkpoints, from 30 seconds to over 5 minutes long
 - **7 cars** to earn, each with its own speed and feel
 - **3 skins** to find in prize crates: Blaze, Frozen and Galaxy
+- A petrol tank to keep filled
 - Low gravity, big jumps and plenty of crashes
 
 ![The buggy flying over a pool on the cruise ship](docs/jump.jpg)
@@ -60,12 +61,20 @@ Finish all five levels of a map to open the next one.
 | Monster Truck | 100 km/h | Finish Lava Falls, or a crate |
 | Super Car | 170 km/h | Finish the Cruise Ship |
 
+## Petrol
+
+The meter next to the speedometer shows how much petrol is left. Pressing gas uses it up. Drive into the red cans to fill up, and look out for the ones high above the gold pads.
+
+If the tank is empty and the car stops, the run is over and you start the level again. After a crash you get back the petrol you had at the last flag.
+
+To make it easier or harder, change the numbers at the top of `scripts/fuel.gd`.
+
 ## Prize crates and skins
 
-Every level has a challenge. Do all three in one run and you win a crate:
+Every level has a challenge. Do all of it in one run and you win a crate:
 
 1. Beat the crate time shown on the level card.
-2. Do not crash, and do not go back to a flag.
+2. On the last level of each map: do not crash, and do not go back to a flag. On the other levels a crash is fine.
 3. Land at least 2 flips. The gold **FLIP** pads make this easy: hold the gas in the air, then let go, and the car lands on its wheels. Every level has at least three.
 
 Levels 1 and 2 give 2 crates in total. The other levels give one every time.

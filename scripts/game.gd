@@ -182,8 +182,8 @@ func _soften_sun() -> void:
 func start(i: int) -> void:
 	n = i; map = defs[i].theme; L = Level.new(defs[i], save.get("car", "buggy")); world.load_level(L); ui.start_level(i, L); restart(); world.play_intro()
 ## From the very start of the level.
-func restart() -> void: stop = 0; run_time = 0; crashes = 0; flips = 0; clean = true; to_stop()
-## The corner button. Going back to a flag costs the crate, but at the start line it simply begins again.
+func restart() -> void: _flag_fuel = null; stop = 0; run_time = 0; crashes = 0; flips = 0; clean = true; to_stop()
+## The corner button. On the last level of a map, going back to a flag costs the crate. At the start line it simply begins again.
 func go_back() -> void:
 	if stop == 0: restart(); return
 	clean = false; to_stop()
@@ -192,7 +192,9 @@ func to_stop() -> void:
 	var held := touches.duplicate(); var k := keys.duplicate()
 	begin(); show_screen("play")
 	touches = held; keys = k
+var fuel: Fuel; var _flag_fuel: Fuel; var _empty := 0.0   ## petrol now, petrol when you reached the last flag, and seconds with an empty tank
 func begin() -> void:
+	fuel = Fuel.new(L, _flag_fuel); _empty = 0; world.taken = fuel.taken; ui.set_fuel(fuel.left)
 	S = Sim.new(L, stop); world.stream(S.x, true); ui.set_progress(L, stop); bits.clear(); dust.clear(); dead_time = 0; shake = 0; leftover = 0; _speed = 0; cam = Vector2(S.x + 170, S.y - 80)
 func pause() -> void:
 	if screen == "play": show_screen("paused")
@@ -206,16 +208,22 @@ func _win() -> void:
 	if map_done(map) and not had:  # a whole map finished: its car, or another one if a crate already gave you that
 		var left: Array = Level.CARS.keys().filter(func(id): return not owns(id) and (id != "super" or map_car(map) == "super")); _prize = map_car(map) if not owns(map_car(map)) else left[0] if left else ""
 		if _prize: save.cars.append(_prize)
-	var early := n < Prizes.EARLY_LEVELS; var room: bool = not early or save.early < Prizes.EARLY_CRATES; var won_crate := room and clean and flips >= Prizes.FLIPS and run_time <= crate_time
+	var early := n < Prizes.EARLY_LEVELS; var room: bool = not early or save.early < Prizes.EARLY_CRATES; var strict := strict_level(); var won_crate := room and (clean or not strict) and flips >= Prizes.FLIPS and run_time <= crate_time
 	if won_crate: save.crates += 1; save.early += int(early)
 	store()
 	var info := "%s, %s" % [UI.clock(run_time), "new best" if run_time < old else "best " + UI.clock(old)]
 	info += ".  Crashes: %d" % crashes if crashes else ".  No crashes!"
 	if won_crate: info += "\nChallenge complete! You won a crate."
 	elif not room: info += "\nYou have both crates from levels 1 and 2."
-	else: info += "\nFor a crate: under %s, no crashes, %d flips (you did %d)" % [UI.clock(crate_time), Prizes.FLIPS, flips]
+	else: info += "\nFor a crate: under %s, %s%d flips (you did %d)" % [UI.clock(crate_time), "no crashes, " if strict else "", Prizes.FLIPS, flips]
 	var last := _map_end()
 	ui.show_win("You beat it all!" if last and save.stars.size() == defs.size() else "Map complete!" if last else "Made it!", stars, info, last); sound.play("win"); show_screen("won")
+
+## Only the last level of each map asks for a run without crashes.
+func strict_level() -> bool: return n == levels_of(map)[-1]
+## The tank is empty and the car has stopped: this run is over, from the very start.
+func _run_dry() -> void:
+	release(); sound.play("clank"); ui.show_empty(run_time); show_screen("empty")
 
 ## A heavy landing: thump, dust from under the wheels, and a small jolt of the camera.
 func _thud(hit: float) -> void:
@@ -260,6 +268,7 @@ func _input(e: InputEvent) -> void:
 					"home": lab.use("start")
 					"paused": show_screen("play")
 					"won": ui.next_pressed.emit()
+					"empty": restart()
 func _back_pressed(can_quit: bool) -> void:
 	if ui.busy: return
 	match screen:
@@ -280,9 +289,9 @@ func _process(delta: float) -> void:
 	var held := touches.values(); var gas: bool = keys.gas or "gas" in held; var brake: bool = keys.brake or "brake" in held
 	if screen == "play" and not ui.busy: _drive(delta, -1 if brake else 1 if gas else 0)
 	if screen == "play":
-		ui.set_time(run_time, S.x); _show_challenge(); var now := 0.0 if S.dead else Vector2(S.mvx, S.mvy).length() if S.ground > 0 else absf(S.mvx)
+		ui.set_fuel(fuel.left); ui.set_time(run_time, S.x); _show_challenge(); var now := 0.0 if S.dead else Vector2(S.mvx, S.mvy).length() if S.ground > 0 else absf(S.mvx)
 		_speed = lerpf(_speed, now * Level.KMH, 1 - exp(-delta * 14)); ui.set_speed(_speed, Level.kmh(L.car_id))
-	sound.engine(screen == "play" and S.dead == "", Vector2(S.mvx, S.mvy).length() if S else 0.0, gas or brake, delta)
+	sound.engine(screen == "play" and S.dead == "", Vector2(S.mvx, S.mvy).length() if S else 0.0, (gas and fuel != null and fuel.left > 0) or brake, delta)
 	if lab.visible or L == null: return
 	# each map has its own light, and on long levels it gets dark on the way
 	var far := clampf(cam.x / L.finish_x, 0, 1)
@@ -297,9 +306,9 @@ func _process(delta: float) -> void:
 func _show_challenge() -> void:
 	var limit := Prizes.limit(L.par)
 	if n < Prizes.EARLY_LEVELS and save.early >= Prizes.EARLY_CRATES: ui.set_challenge("", true)
-	elif not clean: ui.set_challenge("No crate: crashed" if crashes else "No crate: went back", false)
+	elif not clean and strict_level(): ui.set_challenge("No crate: crashed" if crashes else "No crate: went back", false)
 	elif run_time > limit: ui.set_challenge("No crate: too slow", false)
-	else: ui.set_challenge("Under %s, flips %d/%d" % [UI.clock(limit), mini(flips, Prizes.FLIPS), Prizes.FLIPS], true)
+	else: ui.set_challenge("Under %s, %sflips %d/%d" % [UI.clock(limit), "no crashes, " if strict_level() else "", mini(flips, Prizes.FLIPS), Prizes.FLIPS], true)
 
 func _drive(delta: float, gas: int) -> void:
 	leftover += delta; run_time += delta
@@ -307,14 +316,21 @@ func _drive(delta: float, gas: int) -> void:
 		leftover -= Sim.DT
 		if S.dead != "" or S.win: continue
 		var before := S.flips; var fall := S.mvy; var was := S.trick; var turned := absf(S.spin)
-		S.step(gas)
+		var had := fuel.left; S.step(fuel.use(S, gas))
+		if fuel.got: sound.play("flip"); ui.fuel_pop(); for i in 10: dust.append({p = Vector2(S.x, S.y - 20), v = Vector2(randf_range(-190, 190), randf_range(-240, 40)), life = 0.4, z = randf_range(-1, 2), c = Toon.AMBER if i % 2 else Toon.RED})
+		if fuel.left < Fuel.LOW and had >= Fuel.LOW: ui.shout("Low petrol!"); sound.play("clank")
+		if fuel.left <= 0:   # rolling on without gas. A can or the finish line can still save you
+			if had > 0: ui.shout("Empty!")
+			_empty += Sim.DT
+			if S.dead == "" and not S.win and ((S.ground > 0 and absf(S.mvx) < 15 and _empty > 0.7) or _empty > 5): _run_dry(); return
+		else: _empty = 0
 		if S.trick and not was and flips < Prizes.FLIPS: ui.shout("Hold gas!")
 		if S.trick and gas and turned < 3.6 and absf(S.spin) >= 3.6 and flips < Prizes.FLIPS: ui.shout("Let go!")
 		if fall - S.mvy > 70: _thud(fall - S.mvy)
 		if S.flips > before: flips += S.flips - before; ui.shout("Double flip!" if S.flips - before > 1 else "Backflip!" if S.flip_dir < 0 else "Front flip!"); sound.play("flip")
 		if S.bounced and S.t - _last_boing > 0.2: _last_boing = S.t; sound.play("boing"); shake = maxf(shake, 3)
 		if S.dead == "fall" and L.theme >= 2: _splash()
-		if S.dead == "" and stop < L.stops.size() - 1 and S.x > L.stops[stop + 1].x: stop += 1; ui.set_progress(L, stop); ui.shout("Trick pads!" if stop == L.stops.size() - 1 else "Trick pad!" if L.tricks.any(func(p): return p.x > L.stops[stop].x and p.x < L.stops[stop + 1].x) else "Checkpoint!"); sound.play("flip")
+		if S.dead == "" and stop < L.stops.size() - 1 and S.x > L.stops[stop + 1].x: stop += 1; _flag_fuel = Fuel.new(L, fuel); ui.set_progress(L, stop); ui.shout("Trick pads!" if stop == L.stops.size() - 1 else "Trick pad!" if L.tricks.any(func(p): return p.x > L.stops[stop].x and p.x < L.stops[stop + 1].x) else "Checkpoint!"); sound.play("flip")
 		if S.dead != "": _wreck()
 		elif S.win: _win(); return
 	if S.dead == "" and S.ground > 0 and gas and randf() < 0.5:
