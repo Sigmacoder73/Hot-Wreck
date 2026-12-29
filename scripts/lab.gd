@@ -1,7 +1,7 @@
 class_name Lab
 extends Node3D
 ## The main screen: a cartoon crash-test lab you can play with. A wind fan swings the PLAY sign.
-signal start_pressed; signal sound_toggled; signal clank(kind: String)
+signal start_pressed; signal sound_toggled; signal clank(kind: String); signal crate_tapped; signal crate_burst
 
 var cam := Camera3D.new()
 var parts := {}                    ## name -> [node, box]: everything that can be tapped
@@ -99,16 +99,47 @@ func _make_car() -> void:
 	_spot.position = Vector3(6.6, 12, 6); _spot.rotation_degrees = Vector3(-68, 0, 0); _spot.spot_range = 20; _spot.spot_angle = 28; _spot.light_energy = 3.5; _spot.light_color = Color("fff1d6"); add_child(_spot)
 
 ## Puts a car on the turntable. Cars you have not earned are only a dark shape.
-func show_car(id: String, owned: bool) -> void:
+func show_car(id: String, owned: bool, skin := "?") -> void:
 	if not car.is_empty(): car.root.queue_free()
-	var c: Dictionary = Level.CARS[id]; var size := 1.15 * minf(1, 62.0 / (c.wb + c.r)); car = Toon.car(id); car_id = id; _loose = -1; _bob_v = -2.5
+	if _crate: _crate.queue_free(); _crate = null
+	var c: Dictionary = Level.CARS[id]; var size := 1.15 * minf(1, 62.0 / (c.wb + c.r)); car = Toon.car(id, skin); car_id = id; _loose = -1; _bob_v = -2.5
 	car.root.scale = Vector3.ONE * size; car.root.position.y = 0.8 + c.r * Toon.K * size; _table.add_child(car.root)
 	if not owned:
 		var dark := Toon.outlined(Toon.glow(Color("241f4a")), 0.09); dark.next_pass.albedo_color = Color("9aa2ff")
 		for m in [car.body] + car.wheels + car.springs: m.material_override = dark
 
 ## The car on the turntable gets its new colour straight away.
-func repaint() -> void: car.body.mesh = Toon.car_body(car_id)
+func repaint() -> void: var skin: String = Toon.skins.get(car_id, ""); car.body.mesh = Toon.car_body(car_id, skin); car.body.material_override = Toon.coat(skin)
+
+# ---- a prize crate ----
+var _crate: Node3D; var _crate_time := -1.0; var _planks: Array[Dictionary] = []
+func show_crate() -> void:
+	if _crate: _crate.queue_free()
+	_crate = Node3D.new(); _crate.position.y = 0.8; _table.add_child(_crate); car.root.visible = false; _crate_time = -1; _bob_v = -2.5
+	var v := Toon.new(); var a := 1.75; var side := Color("e09a4f"); v.block(Vector3(-a + 0.12, 0.1, -a + 0.12), Vector3(a - 0.12, 3.2, a - 0.12), side.darkened(0.25), 0.1)
+	for x in [-1, 1]:
+		for z in [-1, 1]: v.block(Vector3(x * a - 0.25, 0, z * a - 0.25), Vector3(x * a + 0.25, 3.35, z * a + 0.25), Color("ffbf66"), 0.1)
+	for i in 4:
+		for s in [-1, 1]: v.block(Vector3(-a, 0.2 + i * 0.78, s * a - 0.12), Vector3(a, 0.88 + i * 0.78, s * a + 0.12), side, 0.08); v.block(Vector3(s * a - 0.12, 0.2 + i * 0.78, -a), Vector3(s * a + 0.12, 0.88 + i * 0.78, a), side, 0.08)
+	v.block(Vector3(-a - 0.25, 3.3, -a - 0.25), Vector3(a + 0.25, 3.7, a + 0.25), Color("ffbf66"), 0.12)
+	for s in [-1, 1]: v.extrude(Toon.rrect(Vector2(-0.8, 0.95), Vector2(0.8, 2.55), 0.3), minf(s * 1.7, s * 2.0), maxf(s * 1.7, s * 2.0), 0.08, Toon.RED); v.block(Vector3(minf(s * 1.7, s * 2.0), 0.95, -0.8), Vector3(maxf(s * 1.7, s * 2.0), 2.55, 0.8), Toon.RED, 0.1)
+	_put(v.finish(), Vector3.ZERO, _crate)
+	for s in [0.0, PI / 2, PI, -PI / 2]: var t := Toon.text_part("?", 0.17, Toon.WHITE, 0.08, Toon.plain()); t.rotation.y = s; t.position = Vector3(sin(s), 0, cos(s)) * 2.0 + Vector3(0, 1.75, 0); _crate.add_child(t)
+func has_crate() -> bool: return _crate != null
+func open_crate() -> void: if _crate and _crate_time < 0: _crate_time = 0; clank.emit("boing")
+func _move_crate(delta: float) -> void:
+	for p in _planks: p.v.y -= 22 * delta; p.n.position += p.v * delta; p.n.rotation += p.w * delta; p.life -= delta
+	for p in _planks.filter(func(q): return q.life <= 0): p.n.queue_free()
+	_planks = _planks.filter(func(q): return q.life > 0)
+	if not _crate: return
+	_crate.position.y = 0.8 + maxf(0, _bob); _crate.rotation.z = sin(_t * 2.1) * 0.012
+	if _crate_time < 0: return
+	_crate_time += delta; var k := _crate_time / 1.1; _crate.rotation.z = sin(_t * 46) * 0.1 * k; _crate.position.y += absf(sin(_t * 23)) * 0.35 * k; _crate.scale = Vector3.ONE * (1 + 0.16 * k)
+	if k < 1: return
+	for i in 18:
+		var n := _put(Toon.new().block(Vector3(-0.9, -0.1, -0.3), Vector3(0.9, 0.1, 0.3), Color("ffbf66") if i % 3 else Toon.RED, 0.06).finish(), _table.position + Vector3(randf_range(-1.5, 1.5), 1.4 + randf() * 2.5, randf_range(-1.2, 1.5)))
+		_planks.append({n = n, v = Vector3(randf_range(-8, 8), 6 + randf() * 9, randf_range(0, 7)), w = Vector3(randf_range(-8, 8), randf_range(-8, 8), randf_range(-8, 8)), life = 1.5})
+	_crate.queue_free(); _crate = null; crate_burst.emit()
 
 func _make_switch() -> void:
 	var root := Node3D.new(); root.position = Vector3(-10.4, 0, 5); root.rotation.y = 0.3; add_child(root)
@@ -153,7 +184,9 @@ func use(id: String) -> void:
 	match id:
 		"start": _swing_v += 5; clank.emit("clank"); start_pressed.emit()
 		"sound": sound_toggled.emit(); clank.emit("click")
-		"car": poke()
+		"car":
+			if _crate: crate_tapped.emit()
+			else: poke()
 func poke() -> void:
 	_bob_v -= 4.2; _pokes += 1; clank.emit("boing")
 	if _pokes % 5 == 0 and _loose < 0 and not garage: _loose = 0  # poke it too much and a wheel flies off, then drops back on
@@ -183,6 +216,7 @@ func _process(delta: float) -> void:
 		_loose += delta; var h := absf(6.5 * _loose - 6.2 * _loose * _loose) if _loose < 1.05 else 0.0
 		w.position.y = h; w.rotation.z = _loose * 12
 		if _loose >= 1.05: _loose = -1; _bob_v -= 3.5; clank.emit("clank")
+	_move_crate(delta)
 	_lever.rotation.z = lerpf(_lever.rotation.z, 0.6 if _muted else -0.6, 1 - exp(-delta * 14)); _sound_lamp.albedo_color = Color("4a5a55") if _muted else Toon.GREEN
 	# entrance: the lights flicker on while the camera pulls back from the car
 	var p := 1 - _intro; var lit := 1.0

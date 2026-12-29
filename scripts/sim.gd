@@ -215,7 +215,7 @@ func step(gas: int) -> void:
 	for i in 4: mvx += vx[i] * MASS[i]; mvy += vy[i] * MASS[i]
 	mvx /= TOTAL; mvy /= TOTAL; x = cx; y = cy
 	if ground > 0:
-		if absf(spin) > 5 and dead == "": flips += 1; flip_dir = signf(spin)
+		if absf(spin) > 5 and dead == "": flips += int((absf(spin) - 5) / TAU) + 1; flip_dir = signf(spin)
 		spin = 0
 	else: spin += da
 	if cy > L.sink(cx): dead = "fall"

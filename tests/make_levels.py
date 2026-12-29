@@ -1,4 +1,5 @@
-"""Writes scripts/levels.gd: 16 levels made of short stretches, four levels for each map.
+"""Writes scripts/levels.gd: 16 levels made of short stretches, plus the hand-made 30 second starter of each map.
+The numbers in fixes.json count only the 16.
 Run it only to make NEW levels: it replaces every change made by hand in levels.gd.
     python tests/make_levels.py [fixes.json]
 fixes.json says which stretches to roll again, for example {"3.5": 2} for level 3, stretch 5."""
@@ -94,7 +95,7 @@ LEVELS = [
  ("Launch Pad", 2, 171, .4, .9, "Stay on the gas over the green pads.", 0, [boost], [boost, jump_geyser, boost_hill, hops, boost2, ledge, jump_hammer, islands, boost, bridge_hop]),
  ("Crush Hour", 2, 318, .4, 1.1, "A long one! Go under the crushers as they rise.", 0, [crusher], [crusher, jump, jump_geyser, crusher2, boost, jump_hammer, crumble_jump, jump_crusher, tower, geyser3, seesaw, crusher2, ledge, hammer2, hops, boost_hill]),
  ("Pool Party", 3, 57, .3, .6, "Bouncy pads throw you over the pools.", 0, [pool_bounce, jump], [pool_bounce, bumps, bounce_up, jump, bridge_hop, hops]),
- ("School Run", 3, 114, .4, .8, "Win this one to earn the Super Car.", 0, [jump, crumble], [crumble, hops, pool_bounce, tower, seesaw, bounce_up, crumble_jump, bumps, islands, double]),
+ ("School Run", 3, 114, .4, .8, "Pools ahead. Keep your speed up.", 0, [jump, crumble], [crumble, hops, pool_bounce, tower, seesaw, bounce_up, crumble_jump, bumps, islands, double]),
  ("Monster Stairs", 3, 171, .5, 1, "Climb the steps, then slow down for the bumps.", 0, [stairs], [stairs, hops, stairs_jump, bounce_up, bumps, tower, crumble, jump, pool_bounce, stairs_jump, blocks]),
  ("Total Wreck", 3, 318, .5, 1.1, "A long one! Everything at once. Good luck.", 0, [bumps, boost], [boost, jump_hammer, bridge_hop, jump_crusher, seesaw, double, bounce2, stairs_jump, hammer2, pool_bounce, ledge, crusher2, dipper, ferry, boost2, crumble_jump, tower, hops, lift, bounce_up]),
 ]
@@ -105,11 +106,52 @@ def code(piece, d):
     import re
     up = sum(int(m) for m in re.findall(r"gap\(\d+, (-?\d+)\)", c[0])) + sum(int(m) for m in re.findall(r"(?:curve|ramp)\(\d+, (-?\d+)\)", c[0])) + sum(int(m) for m in re.findall(r"\bstep\((\d+)\)", c[0]))
     return (c[0] + (f".curve({max(140, abs(up)*4)}, {-up})" if up else ""), c[1], 0)
+# the 30 second starters, made by hand: map -> name, tip, stretches
+STARTERS = {
+ 0: [
+  "Warm Up",
+  "Right side is gas, left side is brake.",
+  [
+   "curve(260, 70).flat(160).curve(300, -70).flat(420).ramp(175, 54).gap(180, -54).flat(700)",
+   "flat(100).bumps(3, 220, 36).flat(200).curve(260, 70).flat(240).gap(100, -35).flat(480).curve(240, -35)",
+   "flat(420).ramp(175, 56).gap(190, -56).flat(700).curve(300, -80).flat(90).curve(330, 80)"
+  ]
+ ],
+ 1: [
+  "First Frost",
+  "Ice has no grip, so get your speed up first.",
+  [
+   "flat(340).ice_start().curve(320, 45).flat(140).curve(300, -45).ice_end().flat(540).ramp(175, 56).gap(200, -56).flat(700)",
+   "flat(120).curve(190, 42).gap(300, 0).seesaw(-150, 6, 280).flat(280).curve(200, -42).flat(280).crumble(6, 58).gap(348, 0).flat(300)",
+   "flat(420).ramp(175, 60).gap(220, -60).flat(800).bumps(3, 220, 38).flat(200)"
+  ]
+ ],
+ 2: [
+  "Small Spark",
+  "Wait for the fire to go down, then drive.",
+  [
+   "flat(300).geyser(0, 60, 2.7, 0.3).flat(680).ramp(175, 58).gap(210, -58).flat(700)",
+   "flat(140).boost(130).ramp(210, 74).gap(480, -74).flat(1150)",
+   "flat(300).hammer(0, 275, 215, 1.2, 2.9, 0.8).flat(700).ramp(175, 60).gap(220, -60).flat(700)"
+  ]
+ ],
+ 3: [
+  "All Aboard",
+  "The bouncy pads throw you over the pools.",
+  [
+   "flat(300).bounce(120, 350).gap(260, 0).flat(820).bumps(3, 220, 38).flat(200)",
+   "flat(400).ramp(165, 50).gap(190, -50).flat(600).ramp(165, 50).gap(190, -50).flat(700)",
+   "flat(280).bounce(130, 425).flat(150).step(95).flat(480).curve(285, -95)"
+  ]
+ ]
+}
 fix = json.load(open(sys.argv[1])) if len(sys.argv) > 1 else {}
 scale = fix.get("scale", {})
-out = ['class_name Levels', '## THE 16 LEVELS, four for each map: about 1, 2, 3 and then 5 to 6 minutes long.', '## A level is a list of stretches with a checkpoint flag between them. Each stretch is a chain of road pieces, read left to right.',
- '## flat(length)  curve(length, up)  ramp(length, up) launches the car  gap(width, up)  See level.gd for all the pieces.', '## theme picks the map: 0 earth, 1 snow, 2 lava falls, 3 cruise ship. par is a good time in seconds.', '## Change a number, press F5 in Godot, and see what happens. Then run tests/find_win.gd to check it can still be won.', '', 'static func all() -> Array:', '	return [']
+out = ['class_name Levels', '## THE 20 LEVELS, five for each map: about 30 seconds, then 1, 2, 3 and 5 to 6 minutes long.', '## A level is a list of stretches with a checkpoint flag between them. Each stretch is a chain of road pieces, read left to right.',
+ '## flat(length)  curve(length, up)  ramp(length, up) launches the car  gap(width, up)  See level.gd for all the pieces.', '## theme picks the map: 0 earth, 1 snow, 2 lava falls, 3 cruise ship. par is a good time in seconds, without the trick pads that level.gd adds at the end.', '## Change a number, press F5 in Godot, and see what happens. Then run tests/find_win.gd to check it can still be won.', '', 'static func all() -> Array:', '	return [']
 for n, (name, theme, secs, d0, d1, tip, g, opening, pool) in enumerate(LEVELS, 1):
+    if (n - 1) % 4 == 0:
+        s = STARTERS[theme]; out.append(f'		{{name = "{s[0]}", theme = {theme}, par = 21, tip = "{s[1]}", rooms = [  # the 30 second starter'); out += [f"			func(b): b.{r}," for r in s[2]] + ["		]},"]
     secs *= scale.get(str(n), 1); rooms = []; t = 0; R.seed(n * 1000); bag = []; last = None; first = list(opening); plan = []
     base = None; more = fix.get("more", {}).get(str(n), 0)  # more: extra stretches at the end, the others stay the same
     while base is None or len(plan) < base + more:

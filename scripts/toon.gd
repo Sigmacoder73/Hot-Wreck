@@ -186,7 +186,7 @@ const PEN := {"A": ["0,6 1.7,0 2.3,0 4,6", "0.9,4 3.1,4"], "B": ["0,0 0,6", "~0,
 	"L": ["0,0 0,6 3.6,6"], "M": ["0,6 0,0 2,3.4 4,0 4,6"], "N": ["0,6 0,0 4,6 4,0"], "O": ["~2,0 0,0 0,6 2,6", "~2,0 4,0 4,6 2,6"], "P": ["0,0 0,6", "~0,0 4.1,0 4.1,3.4 0,3.4"], "Q": ["~2,0 0,0 0,6 2,6", "~2,0 4,0 4,6 2,6", "2.8,4.6 4.1,6.2"],
 	"R": ["0,0 0,6", "~0,0 4.1,0 4.1,3.3 0,3.3", "2,3.3 4,6"], "S": ["~3.9,1 3.4,0 0,0 0,2.9 4,3.1 4,6 0.6,6 0.1,5"], "T": ["0,0 4,0", "2,0 2,6"], "U": ["~0,0 0,6 4,6 4,0"], "V": ["0,0 2,6 4,0"], "W": ["0,0 0.9,6 2,2.2 3.1,6 4,0"], "X": ["0,0 4,6", "4,0 0,6"], "Y": ["0,0 2,3 4,0", "2,3 2,6"], "Z": ["0,0 4,0 0,6 4,6"],
 	"0": ["~2,0 0,0 0,6 2,6", "~2,0 4,0 4,6 2,6"], "1": ["1,1 2.3,0 2.3,6"], "2": ["~0.1,1.4 0.4,0 4,0 4,2.6 0,6", "0,6 4,6"], "3": ["~0.2,0.8 0.8,0 3.9,0 3.9,2.8 1.4,2.8", "~1.4,2.8 4.1,2.8 4.1,6 0.6,6 0,5.1"], "4": ["3,6 3,0 0,4.2 4.2,4.2"], "5": ["3.7,0 0.4,0 0.2,2.6", "~0.2,2.6 4.1,2 4.1,6 0.6,6 0,5.1"],
-	"6": ["~3.4,0 0,1 0,6 4,6 4,2.8 0.3,2.8"], "7": ["0,0 4,0 1.4,6"], "8": ["~2,0 0.2,0 0.2,2.8 2,2.8", "~2,0 3.8,0 3.8,2.8 2,2.8", "~2,2.8 -0.1,2.8 -0.1,6 2,6", "~2,2.8 4.1,2.8 4.1,6 2,6"], "9": ["~0.6,6 4,5 4,0 0,0 0,3.2 3.7,3.2"], "!": ["2,0 2,3.8", "2,6 2,6.05"], ".": ["2,6 2,6.05"], ":": ["2,2 2,2.05", "2,5 2,5.05"]}
+	"6": ["~3.4,0 0,1 0,6 4,6 4,2.8 0.3,2.8"], "7": ["0,0 4,0 1.4,6"], "8": ["~2,0 0.2,0 0.2,2.8 2,2.8", "~2,0 3.8,0 3.8,2.8 2,2.8", "~2,2.8 -0.1,2.8 -0.1,6 2,6", "~2,2.8 4.1,2.8 4.1,6 2,6"], "9": ["~0.6,6 4,5 4,0 0,0 0,3.2 3.7,3.2"], "!": ["2,0 2,3.8", "2,6 2,6.05"], "?": ["~0.2,1.4 0.4,0 4,0 4,2.6 2,2.6 2,4", "2,6 2,6.05"], ".": ["2,6 2,6.05"], ":": ["2,2 2,2.05", "2,5 2,5.05"]}
 static var _pens := {}
 static var _pen_lock := Mutex.new()   ## scenery is made on a second thread, which draws letters too
 static func text_width(s: String) -> int: return s.length() * 6 - 1
@@ -234,18 +234,66 @@ static func _px(p: PackedVector2Array) -> PackedVector2Array:
 
 ## The colours the player picked. A car that is not in here still has the colour it came with.
 static var paints := {}
+## Skins the player put on: car -> skin. A skin covers the paint, and the paint is still there when it comes off.
+static var skins := {}
+static var _skin_mats := {}
+## The moving pattern of a skin. It only shows on the paintwork, which has its colour's alpha set to 0.
+const SKIN_CODE := """shader_type spatial;
+render_mode diffuse_toon, specular_disabled;
+uniform int kind = 0;
+varying vec3 p; varying float coat; varying float up;
+vec2 rnd(vec2 q) { q = vec2(dot(q, vec2(127.1, 311.7)), dot(q, vec2(269.5, 183.3))); return fract(sin(q) * 4375.85); }
+float noise(vec2 q) { vec2 i = floor(q); vec2 f = fract(q); f = f * f * (3.0 - 2.0 * f); return mix(mix(rnd(i).x, rnd(i + vec2(1.0, 0.0)).x, f.x), mix(rnd(i + vec2(0.0, 1.0)).x, rnd(i + vec2(1.0)).x, f.x), f.y); }
+// broken plates: x = how close to a crack, y = a number for this plate
+vec2 plates(vec2 q) {
+	vec2 i = floor(q); float a = 9.0; float b = 9.0; float id = 0.0;
+	for (int x = -1; x < 2; x++) for (int y = -1; y < 2; y++) {
+		vec2 c = i + vec2(float(x), float(y)); vec2 r = rnd(c); float d = distance(q, c + 0.15 + r * 0.7);
+		if (d < a) { b = a; a = d; id = r.x; } else if (d < b) b = d;
+	}
+	return vec2(b - a, id);
+}
+vec3 stars(vec2 q, float t) { vec2 i = floor(q); vec2 r = rnd(i); vec2 d = abs(fract(q) - 0.2 - r * 0.6); float s = r.x > 0.62 ? smoothstep(0.17, 0.05, d.x + d.y + min(d.x, d.y) * 5.0) : 0.0; return mix(vec3(1.0), vec3(0.7, 0.9, 1.0), r.y) * s * (0.6 + 0.4 * sin(t * 2.5 + r.y * 40.0)); }
+void vertex() { p = VERTEX; coat = COLOR.a; up = NORMAL.y; }
+void fragment() {
+	vec3 c = COLOR.rgb; vec3 g = vec3(0.0); vec2 q = p.xy + p.z * vec2(0.55, 0.8);
+	if (coat < 0.5) {
+		if (kind == 0) {
+			vec2 k = plates(q * 1.5); float hot = 0.55 + 0.45 * sin(TIME * 1.8 + q.x * 1.3 + noise(q * 2.0) * 5.0); float w = mix(0.26, 0.1, clamp((p.y - 0.4) / 2.6, 0.0, 1.0));
+			c = mix(vec3(0.15, 0.11, 0.15), vec3(0.24, 0.17, 0.2), step(0.5, k.y)); float m = 1.0 - smoothstep(w * 0.7, w, k.x);
+			vec3 fire = mix(vec3(0.93, 0.25, 0.08), vec3(1.0, 0.8, 0.25), (1.0 - smoothstep(0.0, w * 0.8, k.x)) * hot); c = mix(c, fire, m); g = c * m * 0.75;
+		} else if (kind == 1) {
+			vec2 k = plates(q * 1.15 + vec2(3.0)); c = mix(vec3(0.22, 0.58, 0.9), vec3(0.66, 0.88, 0.98), floor(k.y * 4.0) / 3.0); c = mix(vec3(1.0), c, smoothstep(0.03, 0.07, k.x));
+			c = mix(c, vec3(0.97, 0.99, 1.0), smoothstep(0.75, 0.85, up + noise(q * 4.0) * 0.3)); g = c * 0.05 + stars(q * 2.2, TIME) * 0.7;
+		} else {
+			vec2 d = vec2(TIME * 0.12, TIME * 0.05); float n = noise(q * 1.1 + d) * 0.65 + noise(q * 2.6 - d) * 0.35; float m = noise(q * 0.8 + vec2(7.0) - d);
+			c = mix(vec3(0.09, 0.06, 0.26), vec3(0.45, 0.16, 0.75), smoothstep(0.3, 0.6, n)); c = mix(c, vec3(0.95, 0.35, 0.8), smoothstep(0.58, 0.8, n)); c = mix(c, vec3(0.16, 0.42, 0.95), smoothstep(0.5, 0.8, m) * 0.7);
+			vec3 s = stars(q * 2.6, TIME) + stars(q * 1.4 + 5.0, TIME * 0.7); c += s; g = c * 0.3 + s * 0.6;
+		}
+	}
+	if (!OUTPUT_IS_SRGB) { c = pow(max(c, vec3(0.0)), vec3(2.2)); g = pow(max(g, vec3(0.0)), vec3(2.2)); }
+	ALBEDO = min(c, vec3(1.0)); EMISSION = g; ROUGHNESS = 0.35;
+}"""
+## The material for a car's body: normal paint, or a skin.
+static func coat(skin: String) -> Material:
+	if not Prizes.SKINS.has(skin): return solid()
+	if not _skin_mats.has(skin):
+		var s := Shader.new(); s.code = SKIN_CODE; var m := ShaderMaterial.new(); m.shader = s; m.set_shader_parameter("kind", Prizes.SKINS[skin].kind); m.next_pass = solid().next_pass; _skin_mats[skin] = m
+	return _skin_mats[skin]
+## The colours of the pieces that fly off this car.
+static func bits_of(id: String) -> Array: return Prizes.SKINS[skins[id]].bits if skins.has(id) else [paint_of(id), paint_of(id)]
 static func paint_of(id: String) -> Color: return paints.get(id, CAR_COLORS[id])
 static var _coats := {}  ## car -> its finished shape, and which of its points are paintwork
 ## The car's body in its own colour. Only the paintwork changes: glass, lights and bumpers stay as they are.
-static func car_body(id: String) -> ArrayMesh:
-	if not paints.has(id): return _factory_body(id)
+static func car_body(id: String, skin := "") -> ArrayMesh:
+	if skin == "" and not paints.has(id): return _factory_body(id)
 	if not _coats.has(id):
 		var a := _factory_body(id).surface_get_arrays(0); var main := PackedInt32Array(); var light := PackedInt32Array(); var was: PackedColorArray = a[Mesh.ARRAY_COLOR]; var first: Color = CAR_COLORS[id]; var first_light := first.lightened(0.08)
 		for i in was.size():
 			if _same(was[i], first): main.append(i)
 			elif _same(was[i], first_light): light.append(i)
 		_coats[id] = {arrays = a, main = main, light = light}
-	var coat: Dictionary = _coats[id]; var c: PackedColorArray = coat.arrays[Mesh.ARRAY_COLOR]; var paint := paint_of(id); var lighter := paint.lightened(0.08)
+	var coat: Dictionary = _coats[id]; var c: PackedColorArray = coat.arrays[Mesh.ARRAY_COLOR]; var paint := Color(1, 1, 1, 0) if skin else paint_of(id); var lighter := paint if skin else paint.lightened(0.08)
 	for i in coat.main: c[i] = paint
 	for i in coat.light: c[i] = lighter
 	coat.arrays[Mesh.ARRAY_COLOR] = c; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, coat.arrays); return m
@@ -361,8 +409,9 @@ static func spring() -> ArrayMesh:
 	p.append(Vector2(0.13, 1)); _made.spring = Toon.new().lathe(Vector3.ZERO, p, Color("e6e9f4"), 12).finish(); return _made.spring
 
 ## A whole vehicle: {root, body, wheels, springs, tall, soft}. Wheels and springs 0,1 are at the back, 2,3 at the front.
-static func car(id: String) -> Dictionary:
-	var c: Dictionary = Level.CARS[id]; var root := Node3D.new(); var body := part(car_body(id)); root.add_child(body)
+static func car(id: String, skin := "?") -> Dictionary:
+	if skin == "?": skin = skins.get(id, "")
+	var c: Dictionary = Level.CARS[id]; var root := Node3D.new(); var body := part(car_body(id, skin), coat(skin)); root.add_child(body)
 	var wheels: Array[MeshInstance3D] = []; var springs: Array[MeshInstance3D] = []; var side := half_width(id)
 	for x in [-c.wb, c.wb]:
 		for d in [-1, 1]:

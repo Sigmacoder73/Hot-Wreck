@@ -8,16 +8,16 @@ const GRAVITY := 460.0  ## lower = more air time. How HEAVY the car feels is set
 const KMH := 0.18  ## turns physics speed into km/h (20 physics pixels = 1 metre, like the road signs)
 
 ## VEHICLES: change these to change how driving feels.
-## name and about are shown in the garage. win = the level that gives you this car (0 = you start with it)
+## name and about are shown in the garage. map = finish all of this map (1 to 4) to get the car. 0 = you start with it, -1 = only in crates
 ## wb half wheelbase, r wheel size, rw half roof, h height, acc power, vmax TOP SPEED (the first number is km/h), tilt air spin
 const CARS := {
-	"buggy": {name = "Buggy", win = 0, about = "Bouncy and easy to drive.", wb = 34.0, r = 17.0, rw = 17.0, h = 36.0, acc = 780.0, vmax = 110 / KMH, tilt = 6.5},
-	"sedan": {name = "Sedan", win = 2, about = "Steady, sensible, a bit quicker.", wb = 40.0, r = 15.0, rw = 20.0, h = 34.0, acc = 820.0, vmax = 125 / KMH, tilt = 6.0},
-	"classic": {name = "Classic", win = 4, about = "Long, heavy and full of style.", wb = 43.0, r = 16.0, rw = 18.0, h = 34.0, acc = 760.0, vmax = 118 / KMH, tilt = 5.8},
-	"bike": {name = "Motorbike", win = 6, about = "Fast, light and very flippy.", wb = 28.0, r = 16.0, rw = 9.0, h = 46.0, acc = 900.0, vmax = 145 / KMH, tilt = 8.5},
-	"bus": {name = "Bus", win = 8, about = "Slow, long and hard to stop.", wb = 66.0, r = 18.0, rw = 60.0, h = 46.0, acc = 720.0, vmax = 90 / KMH, tilt = 4.5},
-	"monster": {name = "Monster Truck", win = 11, about = "Huge wheels climb anything.", wb = 46.0, r = 31.0, rw = 22.0, h = 48.0, acc = 1050.0, vmax = 100 / KMH, tilt = 5.0},
-	"super": {name = "Super Car", win = 14, about = "The fastest of them all.", wb = 42.0, r = 14.5, rw = 16.0, h = 25.0, acc = 1150.0, vmax = 170 / KMH, tilt = 6.0},
+	"buggy": {name = "Buggy", map = 0, about = "Bouncy and easy to drive.", wb = 34.0, r = 17.0, rw = 17.0, h = 36.0, acc = 780.0, vmax = 110 / KMH, tilt = 6.5},
+	"sedan": {name = "Sedan", map = 1, about = "Steady, sensible, a bit quicker.", wb = 40.0, r = 15.0, rw = 20.0, h = 34.0, acc = 820.0, vmax = 125 / KMH, tilt = 6.0},
+	"classic": {name = "Classic", map = -1, about = "Long, heavy and full of style.", wb = 43.0, r = 16.0, rw = 18.0, h = 34.0, acc = 760.0, vmax = 118 / KMH, tilt = 5.8},
+	"bike": {name = "Motorbike", map = 2, about = "Fast, light and very flippy.", wb = 28.0, r = 16.0, rw = 9.0, h = 46.0, acc = 900.0, vmax = 145 / KMH, tilt = 8.5},
+	"bus": {name = "Bus", map = -1, about = "Slow, long and hard to stop.", wb = 66.0, r = 18.0, rw = 60.0, h = 46.0, acc = 720.0, vmax = 90 / KMH, tilt = 4.5},
+	"monster": {name = "Monster Truck", map = 3, about = "Huge wheels climb anything.", wb = 46.0, r = 31.0, rw = 22.0, h = 48.0, acc = 1050.0, vmax = 100 / KMH, tilt = 5.0},
+	"super": {name = "Super Car", map = 4, about = "The fastest of them all.", wb = 42.0, r = 14.5, rw = 16.0, h = 25.0, acc = 1150.0, vmax = 170 / KMH, tilt = 6.0},
 }
 static func kmh(id: String) -> int: return roundi(CARS[id].vmax * KMH)
 
@@ -60,13 +60,13 @@ var _bounce := 0.0
 var _ice_from := 0.0
 
 func _init(def: Dictionary, with_car := "buggy") -> void:
-	title = def.name; tip = def.tip; theme = def.theme; par = def.par * maxf(1, 110.0 / kmh(with_car))  # slow cars get more time for their stars
+	title = def.name; tip = def.tip; theme = def.theme; par = par_of(def, with_car)
 	car_id = with_car; car = CARS[car_id]; gravity = def.get("g", GRAVITY)
 	_line.append(Vector2(_x, _y))
 	_seg(_x, _y - 700, _x, _y)
 	flat(170); stops.append(Vector2(_x, _y))
-	for i in def.rooms.size():  # stretches of road with a checkpoint between them
-		flat(90); def.rooms[i].call(self); flat(170); stops.append(Vector2(_x, _y))
+	for room: Callable in def.rooms + ([trick_finish] if def.get("tricks", true) else []):  # stretches of road with a checkpoint between them
+		flat(90); room.call(self); flat(170); stops.append(Vector2(_x, _y))
 	stops.pop_back(); finish_x = _x; finish_y = _y
 	flat(390)
 	polys.append(_line)
@@ -88,6 +88,11 @@ func _init(def: Dictionary, with_car := "buggy") -> void:
 			if not grid.has(c): grid[c] = [] as Array[Seg]
 			grid[c].append(s)
 
+## Every level ends with two springy pads that throw any car high enough for a flip.
+static func trick_finish(b: Level) -> void: b.flat(330).bounce(130, 540).flat(1500).bounce(130, 540).flat(1500)
+const TRICK_TIME := 9.0   ## seconds a good driver needs for that last stretch
+## A good time for a level. Slow cars get more.
+static func par_of(def: Dictionary, with_car: String) -> float: return (def.par + (TRICK_TIME if def.get("tricks", true) else 0.0)) * maxf(1, 110.0 / kmh(with_car))
 func _place(into: Dictionary, what: Dictionary, x: float) -> void:
 	for c in range(floori((x - 600) / 600), floori((x + 600) / 600) + 1):
 		if not into.has(c): into[c] = [] as Array[Dictionary]

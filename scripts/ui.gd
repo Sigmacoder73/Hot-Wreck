@@ -5,7 +5,7 @@ extends CanvasLayer
 const INK := Color("22182b"); const PAPER := Color("fbfbff"); const RED := Color("f0432f"); const AMBER := Color("ffd23f"); const STEEL := Color("d5daf0")
 
 signal doors_shut; signal level_picked(i: int); signal resume_pressed; signal restart_pressed; signal back_pressed
-signal pause_pressed; signal next_pressed; signal goto(screen: String); signal sound_toggled; signal unlock_pressed; signal car_shown(id: String); signal car_equipped(id: String); signal garage_left; signal map_picked(map: int); signal car_loved(id: String); signal car_painted(id: String, color: Color, done: bool); signal full_screen_pressed
+signal pause_pressed; signal next_pressed; signal goto(screen: String); signal sound_toggled; signal unlock_pressed; signal car_shown(id: String); signal car_equipped(id: String); signal garage_left; signal map_picked(map: int); signal car_loved(id: String); signal car_painted(id: String, color: Color, done: bool); signal full_screen_pressed; signal skin_picked(id: String, skin: String); signal crate_pressed; signal crate_left; signal prize_pressed
 
 var bold := FontVariation.new()
 var screens := {}
@@ -21,7 +21,7 @@ var _tip_tween: Tween; var _shout_tween: Tween
 
 func _ready() -> void:
 	bold.base_font = ThemeDB.fallback_font; bold.variation_embolden = 0.7
-	_make_home(); _make_maps(); _make_garage(); _make_levels(); _make_hud(); _make_pause(); _make_win(); _make_help(); _make_doors()
+	_make_home(); _make_maps(); _make_garage(); _make_levels(); _make_crate(); _make_hud(); _make_pause(); _make_win(); _make_help(); _make_doors()
 	get_viewport().size_changed.connect(_fit_safe_area); _fit_safe_area()
 
 ## Bubbly headline lettering, the same letters as the 3D signs. cell is the size of one letter step.
@@ -120,11 +120,13 @@ func _picture(map: int, corner: float) -> TextureRect:
 	return p
 
 # ---- step 1: pick a map ----
-var _maps: GridContainer
+var _maps: GridContainer; var _crates_button: Button
+func goto_crate() -> void: goto.emit("crate")
 func _make_maps() -> void:
-	var col := _page(_screen("maps", Color("3d438a")), 70); _head(col, "PICK A MAP", [button("Back", goto.emit.bind("home"))])
+	var col := _page(_screen("maps", Color("3d438a")), 70); _crates_button = button("", goto_crate); _crates_button.add_theme_stylebox_override("normal", box(AMBER, 20, 4, 7)); _head(col, "PICK A MAP", [_crates_button, button("Back", goto.emit.bind("home"))])
 	_maps = GridContainer.new(); _maps.columns = 2; _maps.size_flags_vertical = Control.SIZE_EXPAND_FILL; _maps.add_theme_constant_override("h_separation", 22); _maps.add_theme_constant_override("v_separation", 22); col.add_child(_maps)
-func fill_maps(defs: Array, stars: Dictionary) -> void:
+func fill_maps(defs: Array, stars: Dictionary, open: Callable, crates: int) -> void:
+	_crates_button.visible = crates > 0; _crates_button.text = "Open crate" if crates == 1 else "Open crates (%d)" % crates
 	for old in _maps.get_children(): _maps.remove_child(old); old.queue_free()
 	for map in Maps.NAMES.size():
 		var got := 0; var first := -1; var last := 0
@@ -136,6 +138,9 @@ func fill_maps(defs: Array, stars: Dictionary) -> void:
 		strip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE); strip.offset_left = 4; strip.offset_right = -4; strip.offset_top = -72; strip.offset_bottom = -4
 		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 12); strip.add_child(row); row.add_child(pix(Maps.NAMES[map].to_upper(), 4.2, Maps.COLORS[map], 3))
 		var l := label("Levels %d-%d" % [first + 1, last + 1], 20, Color("5b6088")); l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row.add_child(l)
+		b.disabled = not open.call(map)
+		if b.disabled:   # locked until the map before it is finished
+			p.modulate = Color("4a4f86"); l.text = "Finish %s first" % Maps.NAMES[map - 1]; var lock := _lock(); lock.scale = Vector2(2.4, 2.4); var mid := _full(CenterContainer.new()); mid.offset_bottom = -72; b.add_child(mid); var hold := Control.new(); hold.custom_minimum_size = Vector2(30, 36) * 2.4; hold.add_child(lock); mid.add_child(hold); continue
 		row.add_child(_one_star()); row.add_child(label("%d / %d" % [got, (last - first + 1) * 3], 23))
 func _one_star() -> Control:
 	var c := Control.new(); c.custom_minimum_size = Vector2(26, 26); c.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -146,28 +151,30 @@ func _one_star() -> Control:
 	return c
 
 # ---- step 3: pick one of the levels made for that map ----
-var _levels_title: Pix; var _levels_back: TextureRect; var _driving: Label
+var _levels_title: Pix; var _levels_back: TextureRect; var _driving: Label; var _change_car: Button
 func _make_levels() -> void:
 	var c := _screen("levels", Color("3d438a")); _levels_back = _picture(0, 0); _full(_levels_back); _levels_back.modulate = Color("6d72a8"); c.add_child(_levels_back)
-	var col := _page(c, 90); _levels_title = _head(col, "", [button("Unlock all (testing)", unlock_pressed.emit), button("Change car", goto.emit.bind("garage")), button("Maps", goto.emit.bind("maps"))])
+	var col := _page(c, 90); _change_car = button("Car", goto.emit.bind("garage")); var tools: Array = [button("Unlock all (testing)", unlock_pressed.emit)] if OS.has_feature("editor") else []   # only when started from Godot, never on the website or phone
+	_levels_title = _head(col, "", tools + [_change_car, button("Maps", goto.emit.bind("maps"))])
 	var mid := CenterContainer.new(); mid.size_flags_vertical = Control.SIZE_EXPAND_FILL; col.add_child(mid)
 	_grid = GridContainer.new(); _grid.add_theme_constant_override("h_separation", 20); mid.add_child(_grid)
 	var pill := PanelContainer.new(); pill.add_theme_stylebox_override("panel", box(INK, 24, 0)); pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; _driving = label("", 25, PAPER); pill.add_child(_driving); col.add_child(pill)
 
-func fill_levels(defs: Array, map: int, open: Callable, stars: Dictionary, car: String) -> void:
-	_levels_title.set_text(Maps.NAMES[map].to_upper()); _levels_back.texture = load("res://pictures/map%d.png" % map); _driving.text = "Driving: %s, %d km/h" % [Level.CARS[car].name, Level.kmh(car)]
+func fill_levels(defs: Array, map: int, open: Callable, stars: Dictionary, car: String, early_left: bool) -> void:
+	_levels_title.set_text(Maps.NAMES[map].to_upper()); _levels_back.texture = load("res://pictures/map%d.png" % map); _driving.text = "To win a crate: beat the crate time with no crashes and %d flips" % Prizes.FLIPS; _change_car.text = "Car: %s" % Level.CARS[car].name
 	for old in _grid.get_children(): _grid.remove_child(old); old.queue_free()
 	var mine: Array = range(defs.size()).filter(func(i): return defs[i].theme == map); _grid.columns = mine.size()
 	for i: int in mine:
-		var b := button("", level_picked.emit.bind(i), false, Vector2(minf(280, 1080.0 / mine.size()), 330)); b.disabled = not open.call(i); b.set_meta("level", i)
+		var b := button("", level_picked.emit.bind(i), false, Vector2(minf(280, 1000.0 / mine.size()), 330)); b.disabled = not open.call(i); b.set_meta("level", i)
 		var v := _full(VBoxContainer.new()); v.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_theme_constant_override("separation", 16); b.add_child(v)
 		if b.disabled: v.add_child(_lock()); v.modulate.a = 0.9
 		else: v.add_child(pix(str(i + 1), 11, Maps.COLORS[map]))
-		_add(v, label(defs[i].name, 25, PAPER if b.disabled else INK))
-		var mins := maxi(1, roundi(defs[i].par / 60.0)); _add(v, label("%d minute%s" % [mins, "s" if mins > 1 else ""] if mins < 5 else "5 to 6 minutes", 20, PAPER if b.disabled else Color("5b6088")))
+		_add(v, label(defs[i].name, 22, PAPER if b.disabled else INK))
+		var mins := maxi(1, roundi(defs[i].par / 60.0)); _add(v, label("30 seconds" if defs[i].par < 40 else "%d minute%s" % [mins, "s" if mins > 1 else ""] if mins < 5 else "5 to 6 minutes", 20, PAPER if b.disabled else Color("5b6088")))
 		if not b.disabled: v.add_child(_star_row(func(): return stars.get(i, 0), 17))
-		for id: String in Level.CARS:  # the car this level gives you
-			if Level.CARS[id].win == i + 1: _add(v, label(("Won: " if stars.has(i) else "Wins: ") + Level.CARS[id].name, 19, Color("8a5a00") if not b.disabled else AMBER))
+		if not b.disabled:
+			var row := HBoxContainer.new(); row.alignment = BoxContainer.ALIGNMENT_CENTER; row.add_theme_constant_override("separation", 9); row.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(row); row.add_child(_crate_icon(30))
+			row.add_child(label("Under " + clock(Prizes.limit(Level.par_of(defs[i], car))) if i >= Prizes.EARLY_LEVELS or early_left else "Both won", 21, Color("8a5a00")))
 		_grid.add_child(b)
 
 # ---- step 2: pick a car. The car itself is 3D, see lab.gd ----
@@ -183,7 +190,9 @@ func _make_garage() -> void:
 		var w := _car_bar.size.x; _car_bar.draw_style_box(box(INK, 13, 0), Rect2(0, 0, w, 26)); var k := Level.kmh(_shown) / 180.0 if _shown else 0.0; _car_bar.draw_style_box(box(Color("4ccf7a").lerp(RED, clampf((k - 0.45) * 2, 0, 1)), 9, 0), Rect2(4, 4, maxf(18, (w - 8) * k), 18)))
 	var act := HBoxContainer.new(); act.add_theme_constant_override("separation", 12); v.add_child(act); _love = _heart(Vector2(84, 76), func(): car_loved.emit(_shown)); act.add_child(_love)
 	_equip = button("", func(): car_equipped.emit(_shown), true, Vector2(0, 76)); _equip.size_flags_horizontal = Control.SIZE_EXPAND_FILL; act.add_child(_equip)
-	var air := Control.new(); v.add_child(air); _paint_button = button("Paint this car", open_paint.bind(true), false, Vector2(0, 62)); v.add_child(_paint_button)
+	var air := Control.new(); v.add_child(air); _paint_button = button("Paint", open_paint.bind(true), false, Vector2(0, 62)); _skin_button = button("Skins", open_skins.bind(true), false, Vector2(0, 62)); _make_skins(p)
+	var looks := HBoxContainer.new(); looks.add_theme_constant_override("separation", 12); v.add_child(looks)
+	for b in [_paint_button, _skin_button]: b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; looks.add_child(b)
 	_car_row = HBoxContainer.new(); _car_row.add_theme_constant_override("separation", 10); _car_row.mouse_filter = Control.MOUSE_FILTER_IGNORE; col.add_child(_car_row)
 # ---- the paint shop: a colour square, a rainbow bar and some ready-mixed paints ----
 const MIXED := ["f7f7fc", "3d3742", "e0245e", "ff8a5c", "ffd23f", "3fb86f", "18b6c9", "7a5cff"]
@@ -224,8 +233,82 @@ func _load_color(c: Color) -> void:
 func _painted(done: bool) -> void:
 	var c := Color.from_hsv(_hue, _sat, _val); _shades.queue_redraw(); _rainbow.queue_redraw(); _color_button(_paint_button, c); car_painted.emit(_shown, c, done)
 func open_paint(on: bool) -> void:
-	_paint_car = _shown; _paint_box.visible = on; _car_info.visible = not on
+	_paint_car = _shown; _paint_box.visible = on; _skin_box.visible = false; _car_info.visible = not on
 	if on: _load_color(Toon.paint_of(_shown)); _shades.queue_redraw(); _rainbow.queue_redraw()
+# ---- skins: moving patterns you win in crates ----
+var _skin_box: Control; var _skin_button: Button; var _skin_rows := {}; var _my_skins: Array = []
+func _make_skins(p: Control) -> void:
+	var v := VBoxContainer.new(); v.custom_minimum_size.x = 400; v.add_theme_constant_override("separation", 12); v.visible = false; p.add_child(v); _skin_box = v
+	var air := Control.new(); air.custom_minimum_size.y = 2; v.add_child(air); v.add_child(pix("SKINS", 4.6, RED, 3))
+	for id: String in Prizes.SKINS:
+		var b := button("", func(): skin_picked.emit(_shown, "" if Toon.skins.get(_shown, "") == id else id), false, Vector2(0, 80)); b.set_meta("skin", id); v.add_child(b)
+		var row := _full(HBoxContainer.new()); row.offset_left = 14; row.offset_right = -18; row.add_theme_constant_override("separation", 14); b.add_child(row); row.add_child(_swatch(id, Vector2(72, 54)))
+		var words := VBoxContainer.new(); words.alignment = BoxContainer.ALIGNMENT_CENTER; words.add_theme_constant_override("separation", -3); words.size_flags_horizontal = Control.SIZE_EXPAND_FILL; words.mouse_filter = Control.MOUSE_FILTER_IGNORE; row.add_child(words)
+		words.add_child(label(Prizes.SKINS[id].name, 24)); words.add_child(label("%s, %d%% of crates" % [Prizes.SKINS[id].rarity, Prizes.SKINS[id].chance], 16, Color("4d5078")))
+		var state := label("", 18, Color("2c7a45")); row.add_child(state); _skin_rows[id] = {button = b, state = state}
+	v.add_child(button("Done", open_skins.bind(false), true, Vector2(0, 66)))
+func open_skins(on: bool) -> void: _skin_box.visible = on; _paint_box.visible = false; _car_info.visible = not on; _paint_car = _shown; _fill_skins()
+func _fill_skins() -> void:
+	for id: String in _skin_rows:
+		var has := id in _my_skins; var on: bool = Toon.skins.get(_shown, "") == id; var r: Dictionary = _skin_rows[id]; r.button.disabled = not has; r.state.text = "Take off" if on else "Put on" if has else "Locked"; r.state.label_settings.font_color = RED if on else Color("2c7a45") if has else INK
+		var sb := box(AMBER if on else PAPER if has else Color("a4a9cb"), 20, 4, 7); for k in ["normal", "hover", "disabled"]: r.button.add_theme_stylebox_override(k, sb)
+## A little sample of a skin.
+func _swatch(id: String, size: Vector2) -> Control:
+	var c := Control.new(); c.custom_minimum_size = size; c.size_flags_vertical = Control.SIZE_SHRINK_CENTER; c.mouse_filter = Control.MOUSE_FILTER_IGNORE; c.clip_contents = true
+	c.draw.connect(func():
+		var s := c.size; var line := func(pts: Array, color: Color, w: float) -> void: c.draw_polyline(PackedVector2Array(pts.map(func(q): return q * s)), color, w, true)
+		var cracks := [[Vector2(0, 0.35), Vector2(0.24, 0.5), Vector2(0.4, 0.2), Vector2(0.46, 0)], [Vector2(0.24, 0.5), Vector2(0.3, 1)], [Vector2(0.4, 0.2), Vector2(0.68, 0.42), Vector2(1, 0.25)], [Vector2(0.68, 0.42), Vector2(0.62, 0.75), Vector2(0.3, 0.8)], [Vector2(0.62, 0.75), Vector2(0.85, 1)]]
+		match id:
+			"blaze": c.draw_rect(Rect2(Vector2.ZERO, s), Color("2f2530")); for l in cracks: line.call(l, Color("ef4a1c"), 8.0)
+			"frozen": c.draw_rect(Rect2(Vector2.ZERO, s), Color("a9e0fb")); c.draw_colored_polygon(PackedVector2Array([Vector2(0.24, 0.5) * s, Vector2(0.4, 0.2) * s, Vector2(0.68, 0.42) * s, Vector2(0.62, 0.75) * s, Vector2(0.3, 0.8) * s]), Color("5fb9ec")); c.draw_colored_polygon(PackedVector2Array([Vector2(0.68, 0.42) * s, Vector2(1, 0.25) * s, s, Vector2(0.85, 1) * s, Vector2(0.62, 0.75) * s]), Color("d8f4ff"))
+			"galaxy":
+				c.draw_rect(Rect2(Vector2.ZERO, s), Color("21155c"))
+				for q in [[0.3, 0.75, 0.42, "6a2bb8"], [0.72, 0.3, 0.4, "2f62d8"], [0.42, 0.6, 0.22, "e05ac8"]]: c.draw_circle(Vector2(q[0], q[1]) * s, q[2] * s.y, Color(Color(q[3]), 0.75), true, -1, true)
+				for i in 12: c.draw_circle(Vector2(fposmod(i * 0.377 + 0.1, 1), fposmod(i * 0.619 + 0.13, 1)) * s, 1.4 + (i % 3) * 0.8, Color.WHITE, true, -1, true)
+		if id == "blaze": for l in cracks: line.call(l, Color("ffc640"), 3.0)
+		if id == "frozen": for l in cracks: line.call(l, Color.WHITE, 3.5)
+		c.draw_rect(Rect2(Vector2.ZERO, s), INK, false, 6))
+	return c
+func _crate_icon(s: float) -> Control:
+	var c := Control.new(); c.custom_minimum_size = Vector2(s, s); c.size_flags_vertical = Control.SIZE_SHRINK_CENTER; c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(func():
+		c.draw_style_box(box(Color("e09a4f"), 5, 3), Rect2(0, 0, s, s))
+		for y in [0.34, 0.66]: c.draw_line(Vector2(3, s * y), Vector2(s - 3, s * y), INK, 2)
+		c.draw_rect(Rect2(s * 0.32, s * 0.32, s * 0.36, s * 0.36), RED))
+	return c
+
+# ---- opening a crate. The crate itself is 3D, see lab.gd ----
+var _crate_box: VBoxContainer; var _crate_title: Pix; var _crate_exit: Button; var _use: Button
+func _make_crate() -> void:
+	var c := _screen("crate"); var col := _page(c, 56); _crate_exit = button("Back", crate_left.emit); _crate_title = _head(col, "PRIZE CRATE", [_crate_exit])
+	var mid := HBoxContainer.new(); mid.size_flags_vertical = Control.SIZE_EXPAND_FILL; mid.alignment = BoxContainer.ALIGNMENT_END; mid.mouse_filter = Control.MOUSE_FILTER_IGNORE; col.add_child(mid)
+	var p := PanelContainer.new(); var plate := box(STEEL, 30, 5, 8); plate.content_margin_top = 22; plate.content_margin_bottom = 24; p.add_theme_stylebox_override("panel", plate); p.size_flags_vertical = Control.SIZE_SHRINK_CENTER; mid.add_child(p); _crate_panel = p
+	_crate_box = VBoxContainer.new(); _crate_box.custom_minimum_size.x = 400; _crate_box.add_theme_constant_override("separation", 14); p.add_child(_crate_box)
+var _crate_panel: Control
+func _empty_crate() -> void: for old in _crate_box.get_children(): _crate_box.remove_child(old); old.queue_free()
+## Before opening: what could be inside.
+func fill_crate(count: int, opening: bool) -> void:
+	_empty_crate(); _crate_exit.disabled = opening; _crate_box.add_child(pix("INSIDE", 4.6, RED, 3)); var cars := 100
+	for id: String in Prizes.SKINS: cars -= Prizes.SKINS[id].chance
+	for d in [["", "A new car", cars]] + Prizes.SKINS.keys().map(func(id): return [id, Prizes.SKINS[id].name + " skin", Prizes.SKINS[id].chance]):
+		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 14); _crate_box.add_child(row); row.add_child(_swatch(d[0], Vector2(60, 42)) if d[0] else _car_icon())
+		var l := label(d[1], 25); l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row.add_child(l); row.add_child(label("%d%%" % d[2], 25, Color("5b6088")))
+	var b := button("Opening..." if opening else "Open it" if count == 1 else "Open it (%d left)" % count, crate_pressed.emit, true, Vector2(0, 80)); b.disabled = opening or count < 1; b.add_theme_color_override("font_disabled_color", PAPER); _crate_box.add_child(b)
+func _car_icon() -> Control:
+	var c := Control.new(); c.custom_minimum_size = Vector2(60, 42); c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(func(): c.draw_style_box(box(RED, 9, 3), Rect2(12, 4, 32, 20)); c.draw_style_box(box(RED, 9, 3), Rect2(1, 16, 58, 18)); for x in [16, 44]: c.draw_circle(Vector2(x, 34), 8, INK, true, -1, true); c.draw_circle(Vector2(x, 34), 3, AMBER, true, -1, true))
+	return c
+## After opening: what you got. got = a skin, a car, or "" when there was no car left to win.
+func show_prize(got: String, is_new: bool, car: String, left: int) -> void:
+	_empty_crate(); _crate_exit.disabled = false; var skin := Prizes.SKINS.has(got); var car_name: String = Level.CARS[car].name
+	var name: String = Prizes.SKINS[got].name if skin else Level.CARS[got].name if got else "Empty"
+	_crate_box.add_child(pix(name.to_upper(), 4.6 if name.length() < 12 else 4.0, Prizes.SKINS[got].color if skin else RED, 3))
+	_add(_crate_box, label(("New skin! %s." % Prizes.SKINS[got].rarity if is_new else "You already have this skin.") if skin else "New car! %d km/h." % Level.kmh(got) if got else "You already have every car\nthat comes in crates.", 24))
+	_use = button("Put it on the " + car_name if skin else "Drive this car", prize_pressed.emit, true, Vector2(0, 80)); _use.add_theme_font_size_override("font_size", 27); _use.visible = got != "" and is_new; _crate_box.add_child(_use)
+	if left: _crate_box.add_child(button("Next crate (%d left)" % left, goto_crate))
+	_crate_box.add_child(button("Done", crate_left.emit))
+func prize_used() -> void: _use.disabled = true; _use.text = "Done!"; _use.add_theme_color_override("font_disabled_color", PAPER)
+
 ## Gives a button any colour, with dark or white letters, whichever is easier to read.
 func _color_button(b: Button, c: Color) -> void:
 	b.add_theme_stylebox_override("normal", box(c, 20, 4, 7)); b.add_theme_stylebox_override("hover", box(c.lightened(0.1), 20, 4, 7)); var down := box(c.darkened(0.1)); down.content_margin_top = 17; down.content_margin_bottom = 3; b.add_theme_stylebox_override("pressed", down)
@@ -233,7 +316,7 @@ func _color_button(b: Button, c: Color) -> void:
 ## Is a flat button or panel in front of the 3D here?
 func covers(p: Vector2) -> bool:
 	if screens.help.visible: return true
-	for c in [_garage_panel, _full_icon]: if c.is_visible_in_tree() and c.get_global_rect().has_point(p): return true
+	for c in [_garage_panel, _full_icon, _crate_panel]: if c.is_visible_in_tree() and c.get_global_rect().has_point(p): return true
 	return false
 
 ## A heart you can press. It is red when "loved" is set.
@@ -252,20 +335,20 @@ func _heart(size: Vector2, action: Callable, plain := false) -> Button:
 func _set_heart(b: Button, on: bool) -> void: b.set_meta("loved", on); b.queue_redraw()
 
 ## Favourite cars come first in the row.
-func fill_garage(owned: Callable, equipped: String, shown: String, loved: Array) -> void:
-	_shown = shown; var c: Dictionary = Level.CARS[shown]; var mine: bool = owned.call(shown)
+func fill_garage(owned: Callable, equipped: String, shown: String, loved: Array, my_skins: Array) -> void:
+	_shown = shown; _my_skins = my_skins; var c: Dictionary = Level.CARS[shown]; var mine: bool = owned.call(shown)
 	_car_name.set_text(c.name); _car_about.text = c.about; _car_speed.text = "%d km/h" % Level.kmh(shown); _car_bar.queue_redraw()
-	_equip.disabled = not mine; _equip.text = "Drive this car" if mine else "Beat level %d" % c.win; _set_heart(_love, shown in loved)
+	_equip.disabled = not mine; _equip.text = "Drive this car" if mine else "Finish " + Maps.NAMES[c.map - 1] if c.map > 0 else "Found in crates"; _set_heart(_love, shown in loved)
 	if _paint_car != shown: open_paint(false)
-	_paint_button.disabled = not mine; _paint_button.add_theme_color_override("font_disabled_color", PAPER); _color_button(_paint_button, Toon.paint_of(shown))
-	_equip.add_theme_color_override("font_disabled_color", PAPER); _equip.add_theme_font_size_override("font_size", 29)
+	_paint_button.disabled = not mine; _skin_button.disabled = not mine; _skin_button.add_theme_color_override("font_disabled_color", PAPER); _fill_skins(); _paint_button.add_theme_color_override("font_disabled_color", PAPER); _color_button(_paint_button, Toon.paint_of(shown))
+	_equip.add_theme_color_override("font_disabled_color", PAPER); _equip.add_theme_font_size_override("font_size", 29 if mine else 25)
 	for old in _car_row.get_children(): _car_row.remove_child(old); old.queue_free()
 	var order: Array = Level.CARS.keys().filter(func(id): return id in loved) + Level.CARS.keys().filter(func(id): return not id in loved)
 	for id: String in order:
 		var b := button("", car_shown.emit.bind(id), false, Vector2(0, 124)); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.name = id; b.set_meta("car", id); _car_row.add_child(b); var has: bool = owned.call(id)
 		var sb := box(AMBER if id == shown else PAPER if has else Color("8d93bf"), 20, 4, 7); for k in ["normal", "hover"]: b.add_theme_stylebox_override(k, sb)
 		var v := _full(VBoxContainer.new()); v.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_theme_constant_override("separation", -2); b.add_child(v)
-		_add(v, label(Level.CARS[id].name, 19)); _add(v, label("%d km/h" % Level.kmh(id), 19, Color("4d5078"))); _add(v, label("In use" if id == equipped else "Yours" if has else "Level %d" % Level.CARS[id].win, 15, Color("c2321f") if id == equipped else Color("2c7a45") if has else INK))
+		_add(v, label(Level.CARS[id].name, 19)); _add(v, label("%d km/h" % Level.kmh(id), 19, Color("4d5078"))); _add(v, label("In use" if id == equipped else "Yours" if has else Maps.NAMES[Level.CARS[id].map - 1] if Level.CARS[id].map > 0 else "In crates", 15, Color("c2321f") if id == equipped else Color("2c7a45") if has else INK))
 		var room := Control.new(); room.custom_minimum_size.y = 34; room.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(room)
 		var h := _heart(Vector2(72, 50), func(): car_loved.emit(id), true); b.add_child(h); h.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM); h.offset_left = -36; h.offset_right = 36; h.offset_top = -50; h.offset_bottom = 0; _set_heart(h, id in loved); b.set_meta("heart", h)
 
@@ -328,7 +411,10 @@ func _make_hud() -> void:
 	_hud = _full(Control.new()); add_child(_hud); screens.hud = _hud
 	_bar = MarginContainer.new(); _bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE); _bar.mouse_filter = Control.MOUSE_FILTER_IGNORE; _hud.add_child(_bar)
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 14); row.mouse_filter = Control.MOUSE_FILTER_IGNORE; _bar.add_child(row)
-	var tag := PanelContainer.new(); tag.add_theme_stylebox_override("panel", box(INK, 24, 0)); tag.size_flags_vertical = Control.SIZE_SHRINK_BEGIN; tag.mouse_filter = Control.MOUSE_FILTER_IGNORE; row.add_child(tag)
+	var tag := PanelContainer.new(); tag.add_theme_stylebox_override("panel", box(INK, 24, 0)); tag.size_flags_vertical = Control.SIZE_SHRINK_BEGIN; tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var left := VBoxContainer.new(); left.add_theme_constant_override("separation", 8); left.mouse_filter = Control.MOUSE_FILTER_IGNORE; row.add_child(left); left.add_child(tag); tag.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_dare = PanelContainer.new(); var dare_box := box(INK, 20, 0); dare_box.content_margin_left = 14; dare_box.content_margin_right = 18; dare_box.content_margin_top = 6; dare_box.content_margin_bottom = 6; _dare.add_theme_stylebox_override("panel", dare_box); _dare.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; _dare.mouse_filter = Control.MOUSE_FILTER_IGNORE; left.add_child(_dare)
+	var dare_row := HBoxContainer.new(); dare_row.add_theme_constant_override("separation", 10); _dare.add_child(dare_row); dare_row.add_child(_crate_icon(26)); _dare_text = label("", 21, PAPER); dare_row.add_child(_dare_text)
 	var r2 := HBoxContainer.new(); r2.add_theme_constant_override("separation", 16); tag.add_child(r2)
 	_level = label("", 25, PAPER); _time = label("0:00", 25, AMBER); _time.custom_minimum_size.x = 72; r2.add_child(_level); r2.add_child(_make_road()); r2.add_child(_time)
 	var space := Control.new(); space.size_flags_horizontal = Control.SIZE_EXPAND_FILL; space.mouse_filter = Control.MOUSE_FILTER_IGNORE; row.add_child(space)
@@ -354,6 +440,11 @@ func set_progress(L: Level, stop: int) -> void:
 	_road_ends = Vector2(L.stops[0].x, L.finish_x); _road_stop = stop; _road_stops.clear()
 	for s in L.stops: _road_stops.append(inverse_lerp(_road_ends.x, _road_ends.y, s.x))
 	_road.custom_minimum_size.x = clampf(_road_stops.size() * 17.0, 200, 480); _road.queue_redraw()
+var _dare: Control; var _dare_text: Label
+## The crate challenge. good = it can still be won.
+func set_challenge(text: String, good: bool) -> void:
+	if _dare_text.text == text and _dare.visible == (text != ""): return
+	_dare.visible = text != ""; _dare_text.text = text; _dare.modulate.a = 1.0 if good else 0.65
 static func clock(t: float) -> String: return "%d:%02d" % [int(t) / 60, int(t) % 60]
 
 ## The speedometer: a dial from 0 to 200 km/h. The red mark is this car's top speed.
@@ -445,9 +536,13 @@ func _make_pause() -> void:
 func _make_win() -> void:
 	var v := _card("won")
 	_win_title = pix("", 8, RED); v.add_child(_win_title); _win_stars = _star_row(func(): return _stars, 34, true); v.add_child(_win_stars); _win_info = _add(v, label("", 24))
+	_crate_button = button("Open your crate", goto_crate, false, Vector2(0, 72)); _crate_button.add_theme_stylebox_override("normal", box(AMBER, 20, 4, 7)); v.add_child(_crate_button)
 	_new_car = button("See your new car", goto.emit.bind("garage"), false, Vector2(0, 72)); _new_car.add_theme_stylebox_override("normal", box(AMBER, 20, 4, 7)); v.add_child(_new_car)
 	_next = button("Next level", next_pressed.emit, true, Vector2(0, 80)); v.add_child(_next)
-	v.add_child(button("Play again", restart_pressed.emit)); v.add_child(button("Levels", goto.emit.bind("levels")))
+	var last := HBoxContainer.new(); last.add_theme_constant_override("separation", 15); v.add_child(last)
+	for b in [button("Play again", restart_pressed.emit), button("Levels", goto.emit.bind("levels"))]: b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; last.add_child(b)
+var _crate_button: Button
+func set_won_prizes(crates: int, new_car: String) -> void: _crate_button.visible = crates > 0; _crate_button.text = "Open your crate!" if crates == 1 else "Open your crates (%d)" % crates; _new_car.visible = new_car != ""; _new_car.text = "New car: %s!" % new_car
 
 func show_screen(id: String) -> void:
 	for k in screens: screens[k].visible = k == id or (k == "hud" and id in ["play", "paused", "won"])
@@ -468,6 +563,5 @@ func shout(text: String) -> void:
 	if _shout_tween: _shout_tween.kill()
 	_shout_tween = create_tween(); _shout_tween.tween_interval(0.8); _shout_tween.tween_property(_shout, "modulate:a", 0.0, 0.3)
 
-func show_win(title: String, stars: int, info: String, last: bool, new_car := "") -> void:
-	_new_car.visible = new_car != ""; _new_car.text = "New car: %s!" % new_car
+func show_win(title: String, stars: int, info: String, last: bool) -> void:
 	_win_title.set_text(title); _stars = stars; _win_stars.queue_redraw(); _win_info.text = info; _next.text = "Pick a new map" if last else "Next level"

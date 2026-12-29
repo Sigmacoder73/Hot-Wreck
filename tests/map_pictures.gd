@@ -5,7 +5,7 @@ func _init() -> void: run()
 func run() -> void:
 	DirAccess.make_dir_recursive_absolute("res://pictures")
 	var g = load("res://main.tscn").instantiate(); g.save_path = "user://shots_save.json"; root.add_child(g); await process_frame
-	for s in [[1, 0.33], [5, 0.62], [9, 0.62], [12, 0.62]]:
+	for s in [[2, 0.33], [7, 0.62], [12, 0.62], [16, 0.62]]:
 		g.start(s[0]); g.world._intro = 0; g.ui.visible = false; g.screen = "x"; g.S.t = 0.9
 		var x: float = s[1] * g.L.finish_x; g.cam = Vector2(x, g.L.road_y(x) - 110); g.world.stream(x, true)
 		for k in 4: await process_frame

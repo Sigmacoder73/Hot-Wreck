@@ -7,8 +7,9 @@ A 3D cartoon stunt driving game. Jump the gaps, dodge the hammers, and try to la
 ![The Hot Wreck main screen](docs/home.jpg)
 
 - **4 maps:** Earth, Snow, Lava Falls and a Cruise Ship
-- **16 levels** with checkpoints, from about 1 minute to over 5 minutes long
+- **20 levels** with checkpoints, from 30 seconds to over 5 minutes long
 - **7 cars** to earn, each with its own speed and feel
+- **3 skins** to find in prize crates: Blaze, Frozen and Galaxy
 - Low gravity, big jumps and plenty of crashes
 
 ![The buggy flying over a pool on the cruise ship](docs/jump.jpg)
@@ -33,15 +34,17 @@ There are only two pedals. Get to the end of the level without wrecking your car
 
 ## The maps
 
+Finish all five levels of a map to open the next one.
+
 | Earth | Snow |
 |---|---|
 | ![Earth](docs/earth.jpg) | ![Snow](docs/snow.jpg) |
-| First Gear, Mind the Gap, Washboard, The Big Dipper | Seesaw, Crumble Bridge, Moon Buggy, Black Ice |
+| Warm Up, First Gear, Mind the Gap, Washboard, The Big Dipper | First Frost, Seesaw, Crumble Bridge, Moon Buggy, Black Ice |
 
 | Lava Falls | Cruise Ship |
 |---|---|
 | ![Lava Falls](docs/lava.jpg) | ![Cruise Ship](docs/ship.jpg) |
-| Hot Rocks, Hammer Time, Launch Pad, Crush Hour | Pool Party, School Run, Monster Stairs, Total Wreck |
+| Small Spark, Hot Rocks, Hammer Time, Launch Pad, Crush Hour | All Aboard, Pool Party, School Run, Monster Stairs, Total Wreck |
 
 ## The cars
 
@@ -50,12 +53,31 @@ There are only two pedals. Get to the end of the level without wrecking your car
 | Car | Top speed | How to get it |
 |---|---|---|
 | Buggy | 110 km/h | Yours from the start |
-| Sedan | 125 km/h | Beat level 2 |
-| Classic | 118 km/h | Beat level 4 |
-| Motorbike | 145 km/h | Beat level 6 |
-| Bus | 90 km/h | Beat level 8 |
-| Monster Truck | 100 km/h | Beat level 11 |
-| Super Car | 170 km/h | Beat level 14 |
+| Sedan | 125 km/h | Finish Earth, or a crate |
+| Classic | 118 km/h | Found in crates |
+| Motorbike | 145 km/h | Finish Snow, or a crate |
+| Bus | 90 km/h | Found in crates |
+| Monster Truck | 100 km/h | Finish Lava Falls, or a crate |
+| Super Car | 170 km/h | Finish the Cruise Ship |
+
+## Prize crates and skins
+
+Every level has a challenge. Do all three in one run and you win a crate:
+
+1. Beat the crate time shown on the level card.
+2. Do not crash, and do not go back to a flag.
+3. Land at least 2 flips. The bouncy trick pads near the end of every level are made for this.
+
+Levels 1 and 2 give 2 crates in total. The other levels give one every time.
+
+| In a crate | Chance |
+|---|---|
+| A new car | 70% |
+| Blaze skin | 15% |
+| Frozen skin | 10% |
+| Galaxy skin | 5% |
+
+A skin goes on any car you own. If you already have what comes out, that crate gives nothing new.
 
 ## Run it on your computer
 
@@ -88,4 +110,10 @@ To check that every level can still be won:
 
 ```
 godot --headless --path . --script res://tests/test_levels.gd
+```
+
+To check that the two flips can be done on every level, with one car:
+
+```
+godot --headless --path . --script res://tests/find_flips.gd -- buggy
 ```

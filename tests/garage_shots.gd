@@ -13,6 +13,6 @@ func run() -> void:
 	g.ui.open_paint(true); await shot("paint"); g.ui._load_color(Color("ff9ad5")); g.ui._painted(true); await create_timer(0.3).timeout; await shot("pink"); g.ui.open_paint(false); await shot("pink_info"); g.ui.screens.help.visible = true; await shot("help"); g.ui.screens.help.visible = false
 	g.ui.car_shown.emit("super"); await create_timer(0.4).timeout; await shot("locked")
 	g.equip("classic"); g.show_screen("levels"); await shot("levels")
-	g.save.stars.erase(13); g.save.car = "bus"; g.save.all_cars = true; g.start(13); g.save.all_cars = false; g.world._intro = 0
+	g.save.stars.erase(17); g.save.car = "bus"; g.save.all_cars = true; g.start(17); g.save.all_cars = false; g.world._intro = 0
 	g.keys.gas = true; await create_timer(2.2).timeout; await shot("drive"); g.keys.gas = false
 	g.run_time = 131.0; g.crashes = 2; g._win(); await create_timer(0.8).timeout; await shot("won"); quit()
