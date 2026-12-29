@@ -107,6 +107,9 @@ func show_car(id: String, owned: bool) -> void:
 		var dark := Toon.outlined(Toon.glow(Color("241f4a")), 0.09); dark.next_pass.albedo_color = Color("9aa2ff")
 		for m in [car.body] + car.wheels + car.springs: m.material_override = dark
 
+## The car on the turntable gets its new colour straight away.
+func repaint() -> void: car.body.mesh = Toon.car_body(car_id)
+
 func _make_switch() -> void:
 	var root := Node3D.new(); root.position = Vector3(-10.4, 0, 5); root.rotation.y = 0.3; add_child(root)
 	var v := Toon.new(); v.block(Vector3(-1.2, 0, -0.9), Vector3(1.2, 1.5, 0.4), Toon.DARK); v.block(Vector3(-1.3, 1.5, -1), Vector3(1.3, 1.7, 0.5), Toon.STEEL); v.block(Vector3(-1.05, 0.25, 0.4), Vector3(1.05, 1.1, 0.5), Toon.STEEL); v.block(Vector3(-0.35, 1.7, -0.6), Vector3(0.1, 1.85, 0.2), Toon.NAVY)

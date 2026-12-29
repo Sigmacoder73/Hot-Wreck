@@ -1,0 +1,13 @@
+{
+	"name": "Hot Wreck: Crazy Car Stunts",
+	"short_name": "Hot Wreck",
+	"start_url": "./",
+	"display": "fullscreen",
+	"orientation": "landscape",
+	"background_color": "#14142a",
+	"theme_color": "#14142a",
+	"icons": [
+		{ "src": "index.apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+		{ "src": "index.icon.png", "sizes": "512x512", "type": "image/png" }
+	]
+}

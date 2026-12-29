@@ -232,8 +232,27 @@ static func _px(p: PackedVector2Array) -> PackedVector2Array:
 	for v in p: q.append(v * K)
 	return q
 
-## Bubble car on big springs. Drawn in physics pixels, y up; its origin is the middle point between the two wheels.
+## The colours the player picked. A car that is not in here still has the colour it came with.
+static var paints := {}
+static func paint_of(id: String) -> Color: return paints.get(id, CAR_COLORS[id])
+static var _coats := {}  ## car -> its finished shape, and which of its points are paintwork
+## The car's body in its own colour. Only the paintwork changes: glass, lights and bumpers stay as they are.
 static func car_body(id: String) -> ArrayMesh:
+	if not paints.has(id): return _factory_body(id)
+	if not _coats.has(id):
+		var a := _factory_body(id).surface_get_arrays(0); var main := PackedInt32Array(); var light := PackedInt32Array(); var was: PackedColorArray = a[Mesh.ARRAY_COLOR]; var first: Color = CAR_COLORS[id]; var first_light := first.lightened(0.08)
+		for i in was.size():
+			if _same(was[i], first): main.append(i)
+			elif _same(was[i], first_light): light.append(i)
+		_coats[id] = {arrays = a, main = main, light = light}
+	var coat: Dictionary = _coats[id]; var c: PackedColorArray = coat.arrays[Mesh.ARRAY_COLOR]; var paint := paint_of(id); var lighter := paint.lightened(0.08)
+	for i in coat.main: c[i] = paint
+	for i in coat.light: c[i] = lighter
+	coat.arrays[Mesh.ARRAY_COLOR] = c; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, coat.arrays); return m
+static func _same(a: Color, b: Color) -> bool: return absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) < 0.012
+
+## Bubble car on big springs. Drawn in physics pixels, y up; its origin is the middle point between the two wheels.
+static func _factory_body(id: String) -> ArrayMesh:
 	if _made.has(id): return _made[id]
 	if id == "bike": _made[id] = _bike(); return _made[id]
 	var c: Dictionary = Level.CARS[id]; var col: Color = CAR_COLORS[id]; var v := Toon.new(); var wb: float = c.wb; var r: float = c.r; var hw := half_width(id); var bus := id == "bus"

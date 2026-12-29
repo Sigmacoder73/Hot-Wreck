@@ -50,6 +50,18 @@ func run() -> void:
 	await tap3("start"); await create_timer(0.12).timeout; await shot("doors"); await wait(0.7); await tap(map(3)); await wait(0.9); await tap(car("super")); check("locked car cannot be driven", find("Beat level 14") != null and find("Beat level 14").disabled)
 	await tap(g.ui._love); check("big heart adds a favourite", g.save.loved == ["super"] and g.ui._car_row.get_child(0) == car("super"))
 	await tap(car("bus").get_meta("heart")); check("small heart adds one, without picking that car", g.save.loved == ["super", "bus"] and g.shown_car == "super"); await tap(car("bus").get_meta("heart")); check("pressing again removes it", g.save.loved == ["super"])
+	check("a locked car cannot be painted", find("Paint this car").disabled); await tap(car("buggy")); await tap(find("Paint this car")); check("Paint this car opens the colours", g.ui._shades.is_visible_in_tree())
+	var sh: Rect2 = g.ui._shades.get_global_rect(); var ra: Rect2 = g.ui._rainbow.get_global_rect(); touch(ra.position + ra.size * Vector2(0.5, 0.5), true); await wait(0.06); touch(ra.position + ra.size * Vector2(0.5, 0.5), false); await wait(0.1)
+	touch(sh.position + sh.size * Vector2(0.8, 0.2), true); await wait(0.06); touch(sh.position + sh.size * Vector2(0.8, 0.2), false); await wait(0.1); var got: Color = Toon.paint_of("buggy")
+	check("tapping the colours paints the car (%s)" % got.to_html(false), absf(got.h - 0.5) < 0.02 and absf(got.s - 0.8) < 0.03 and absf(got.v - 0.8) < 0.03)
+	var cols: PackedColorArray = g.lab.car.body.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]; var n_new := 0; var n_old := 0; var n_glass := 0
+	for q in cols: n_new += int(Toon._same(q, got)); n_old += int(Toon._same(q, Toon.CAR_COLORS.buggy)); n_glass += int(Toon._same(q, Toon.GLASS))
+	check("only the paintwork changes", n_new > 500 and n_old == 0 and n_glass > 50)
+	var held: String = g.save.paint.buggy; g.save.paint = {}; Toon.paints.clear(); g.load_save(); check("paint is saved", g.save.paint.get("buggy", "") == held and Toon.paints.has("buggy"))
+	await tap(find("Original")); check("Original brings the first colour back", not Toon.paints.has("buggy") and not g.save.paint.has("buggy"))
+	for b in g.ui._paint_box.find_children("*", "Button", true, false): if b.get_meta("paint", "") == "18b6c9": await tap(b)
+	check("a ready-mixed paint works", g.save.paint.get("buggy", "") == "18b6c9"); await tap(find("Done")); check("Done closes the paint shop", find("Drive this car") != null)
+	await tap(car("super"))
 	g.equip("super"); check("still driving the buggy", g.save.car == "buggy"); await tap(find("Back")); await wait(0.8); check("Back goes to the maps", g.screen == "maps"); await tap(find("Back")); await wait(0.8); check("Back again goes to the main screen", g.screen == "home")
 	await tap3("start"); await wait(0.8); check("PLAY opens the maps", g.screen == "maps")
 	for k in 4:

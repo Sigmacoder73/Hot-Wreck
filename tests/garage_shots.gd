@@ -10,6 +10,7 @@ func run() -> void:
 	g.save.stars = {0: 3, 1: 3, 2: 2, 3: 3}; g.save.open = 1; g.save.loved = []; g.save.car = "buggy"
 	await create_timer(1.5).timeout; await shot("home"); g.show_screen("maps"); await shot("maps"); g.map = 0; g.show_screen("garage"); await create_timer(0.3).timeout; await shot("buggy")
 	g.love("classic"); g.love("super"); g.ui.car_shown.emit("classic"); await create_timer(0.4).timeout; await shot("classic")
+	g.ui.open_paint(true); await shot("paint"); g.ui._load_color(Color("ff9ad5")); g.ui._painted(true); await create_timer(0.3).timeout; await shot("pink"); g.ui.open_paint(false); await shot("pink_info"); g.ui.screens.help.visible = true; await shot("help"); g.ui.screens.help.visible = false
 	g.ui.car_shown.emit("super"); await create_timer(0.4).timeout; await shot("locked")
 	g.equip("classic"); g.show_screen("levels"); await shot("levels")
 	g.save.stars.erase(13); g.save.car = "bus"; g.save.all_cars = true; g.start(13); g.save.all_cars = false; g.world._intro = 0

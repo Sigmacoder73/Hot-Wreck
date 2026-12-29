@@ -5,7 +5,7 @@ extends CanvasLayer
 const INK := Color("22182b"); const PAPER := Color("fbfbff"); const RED := Color("f0432f"); const AMBER := Color("ffd23f"); const STEEL := Color("d5daf0")
 
 signal doors_shut; signal level_picked(i: int); signal resume_pressed; signal restart_pressed; signal back_pressed
-signal pause_pressed; signal next_pressed; signal goto(screen: String); signal sound_toggled; signal unlock_pressed; signal car_shown(id: String); signal car_equipped(id: String); signal garage_left; signal map_picked(map: int); signal car_loved(id: String)
+signal pause_pressed; signal next_pressed; signal goto(screen: String); signal sound_toggled; signal unlock_pressed; signal car_shown(id: String); signal car_equipped(id: String); signal garage_left; signal map_picked(map: int); signal car_loved(id: String); signal car_painted(id: String, color: Color, done: bool); signal full_screen_pressed
 
 var bold := FontVariation.new()
 var screens := {}
@@ -21,7 +21,7 @@ var _tip_tween: Tween; var _shout_tween: Tween
 
 func _ready() -> void:
 	bold.base_font = ThemeDB.fallback_font; bold.variation_embolden = 0.7
-	_make_maps(); _make_garage(); _make_levels(); _make_hud(); _make_pause(); _make_win(); _make_doors()
+	_make_home(); _make_maps(); _make_garage(); _make_levels(); _make_hud(); _make_pause(); _make_win(); _make_help(); _make_doors()
 	get_viewport().size_changed.connect(_fit_safe_area); _fit_safe_area()
 
 ## Bubbly headline lettering, the same letters as the 3D signs. cell is the size of one letter step.
@@ -175,15 +175,67 @@ var _car_row: HBoxContainer; var _car_name: Pix; var _car_speed: Label; var _car
 func _make_garage() -> void:
 	var c := _screen("garage"); var col := _page(c, 56); _head(col, "PICK YOUR CAR", [button("Back", garage_left.emit)])
 	var mid := HBoxContainer.new(); mid.size_flags_vertical = Control.SIZE_EXPAND_FILL; mid.alignment = BoxContainer.ALIGNMENT_END; mid.mouse_filter = Control.MOUSE_FILTER_IGNORE; col.add_child(mid)
-	var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", box(STEEL, 30, 5, 8)); p.size_flags_vertical = Control.SIZE_SHRINK_CENTER; mid.add_child(p)
-	var v := VBoxContainer.new(); v.custom_minimum_size.x = 400; v.add_theme_constant_override("separation", 9); p.add_child(v)
-	var air := Control.new(); air.custom_minimum_size.y = 8; v.add_child(air); _car_name = pix("", 4.6, RED, 3); v.add_child(_car_name); _car_about = _add(v, label("", 21)); _add(v, label("Top speed", 19, Color("5b6088"))); _car_speed = _add(v, label("", 42))
+	var p := PanelContainer.new(); var plate := box(STEEL, 30, 5, 8); plate.content_margin_top = 16; plate.content_margin_bottom = 20; p.add_theme_stylebox_override("panel", plate); p.size_flags_vertical = Control.SIZE_SHRINK_CENTER; mid.add_child(p); _garage_panel = p
+	var v := VBoxContainer.new(); v.custom_minimum_size.x = 400; v.add_theme_constant_override("separation", 9); p.add_child(v); _car_info = v; _make_paint(p)
+	_car_name = pix("", 4.6, RED, 3); v.add_child(_car_name); _car_about = _add(v, label("", 21)); _add(v, label("Top speed", 19, Color("5b6088"))); _car_speed = _add(v, label("", 36))
 	_car_bar = Control.new(); _car_bar.custom_minimum_size = Vector2(0, 26); v.add_child(_car_bar)
 	_car_bar.draw.connect(func():
 		var w := _car_bar.size.x; _car_bar.draw_style_box(box(INK, 13, 0), Rect2(0, 0, w, 26)); var k := Level.kmh(_shown) / 180.0 if _shown else 0.0; _car_bar.draw_style_box(box(Color("4ccf7a").lerp(RED, clampf((k - 0.45) * 2, 0, 1)), 9, 0), Rect2(4, 4, maxf(18, (w - 8) * k), 18)))
 	var act := HBoxContainer.new(); act.add_theme_constant_override("separation", 12); v.add_child(act); _love = _heart(Vector2(84, 76), func(): car_loved.emit(_shown)); act.add_child(_love)
 	_equip = button("", func(): car_equipped.emit(_shown), true, Vector2(0, 76)); _equip.size_flags_horizontal = Control.SIZE_EXPAND_FILL; act.add_child(_equip)
+	var air := Control.new(); v.add_child(air); _paint_button = button("Paint this car", open_paint.bind(true), false, Vector2(0, 62)); v.add_child(_paint_button)
 	_car_row = HBoxContainer.new(); _car_row.add_theme_constant_override("separation", 10); _car_row.mouse_filter = Control.MOUSE_FILTER_IGNORE; col.add_child(_car_row)
+# ---- the paint shop: a colour square, a rainbow bar and some ready-mixed paints ----
+const MIXED := ["f7f7fc", "3d3742", "e0245e", "ff8a5c", "ffd23f", "3fb86f", "18b6c9", "7a5cff"]
+var _garage_panel: Control; var _car_info: Control; var _paint_box: Control; var _paint_button: Button; var _paint_car := ""
+var _shades: Control; var _rainbow: Control; var _hue := 0.0; var _sat := 1.0; var _val := 1.0
+func _make_paint(p: Control) -> void:
+	var v := VBoxContainer.new(); v.custom_minimum_size.x = 400; v.add_theme_constant_override("separation", 12); v.visible = false; p.add_child(v); _paint_box = v
+	var air := Control.new(); air.custom_minimum_size.y = 2; v.add_child(air); v.add_child(pix("PAINT", 4.6, RED, 3))
+	_shades = _color_area(Vector2(0, 144), func(k: Vector2): _sat = k.x; _val = 1 - k.y); v.add_child(_shades)
+	_shades.draw.connect(func():
+		var s := _shades.size; var c := PackedVector2Array([Vector2.ZERO, Vector2(s.x, 0), s, Vector2(0, s.y)]); var full := Color.from_hsv(_hue, 1, 1); var clear := Color(0, 0, 0, 0)
+		_shades.draw_polygon(c, PackedColorArray([Color.WHITE, full, full, Color.WHITE])); _shades.draw_polygon(c, PackedColorArray([clear, clear, Color.BLACK, Color.BLACK])); _shades.draw_rect(Rect2(Vector2.ZERO, s), INK, false, 5)
+		_knob(_shades, Vector2(_sat * s.x, (1 - _val) * s.y), Color.from_hsv(_hue, _sat, _val)))
+	_rainbow = _color_area(Vector2(0, 44), func(k: Vector2): _hue = minf(k.x, 0.9999)); v.add_child(_rainbow)
+	_rainbow.draw.connect(func():
+		var s := _rainbow.size
+		for i in 6: var a := Color.from_hsv(i / 6.0, 1, 1); var b := Color.from_hsv(fmod((i + 1) / 6.0, 1), 1, 1); _rainbow.draw_polygon(PackedVector2Array([Vector2(s.x * i / 6, 0), Vector2(s.x * (i + 1) / 6, 0), Vector2(s.x * (i + 1) / 6, s.y), Vector2(s.x * i / 6, s.y)]), PackedColorArray([a, b, b, a]))
+		_rainbow.draw_rect(Rect2(Vector2.ZERO, s), INK, false, 5); _knob(_rainbow, Vector2(_hue * s.x, s.y / 2), Color.from_hsv(_hue, 1, 1)))
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 6); v.add_child(row)
+	for hex in MIXED:
+		var b := button("", func(): _load_color(Color(hex)); _painted(true), false, Vector2(0, 45)); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.set_meta("paint", hex); row.add_child(b)
+		for c in b.draw.get_connections(): b.draw.disconnect(c.callable)
+		for k in ["normal", "hover", "pressed"]: var sb := box(Color(hex), 14, 4 if k != "pressed" else 7); sb.content_margin_left = 4; sb.content_margin_right = 4; b.add_theme_stylebox_override(k, sb)
+	var last := HBoxContainer.new(); last.add_theme_constant_override("separation", 12); v.add_child(last)
+	var back := button("Original", func(): _load_color(Toon.CAR_COLORS[_shown]); _painted(true), false, Vector2(0, 66)); var done := button("Done", open_paint.bind(false), true, Vector2(0, 66))
+	for b in [back, done]: b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; last.add_child(b)
+## Something you can slide a finger over. pick gets the place, from 0 to 1 each way.
+func _color_area(size: Vector2, pick: Callable) -> Control:
+	var c := Control.new(); c.custom_minimum_size = size; c.mouse_filter = Control.MOUSE_FILTER_STOP
+	c.gui_input.connect(func(e: InputEvent):
+		var up: bool = e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed
+		if up or (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT) or (e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT): pick.call((e.position / c.size).clamp(Vector2.ZERO, Vector2.ONE)); _painted(up))
+	return c
+func _knob(c: Control, p: Vector2, color: Color) -> void: c.draw_circle(p, 17, INK, true, -1, true); c.draw_circle(p, 13, Color.WHITE, true, -1, true); c.draw_circle(p, 9, color, true, -1, true)
+func _load_color(c: Color) -> void:
+	if c.s > 0.001 and c.v > 0.001: _hue = c.h   # greys have no colour of their own, so keep the last one
+	_sat = c.s; _val = c.v
+func _painted(done: bool) -> void:
+	var c := Color.from_hsv(_hue, _sat, _val); _shades.queue_redraw(); _rainbow.queue_redraw(); _color_button(_paint_button, c); car_painted.emit(_shown, c, done)
+func open_paint(on: bool) -> void:
+	_paint_car = _shown; _paint_box.visible = on; _car_info.visible = not on
+	if on: _load_color(Toon.paint_of(_shown)); _shades.queue_redraw(); _rainbow.queue_redraw()
+## Gives a button any colour, with dark or white letters, whichever is easier to read.
+func _color_button(b: Button, c: Color) -> void:
+	b.add_theme_stylebox_override("normal", box(c, 20, 4, 7)); b.add_theme_stylebox_override("hover", box(c.lightened(0.1), 20, 4, 7)); var down := box(c.darkened(0.1)); down.content_margin_top = 17; down.content_margin_bottom = 3; b.add_theme_stylebox_override("pressed", down)
+	for k in ["font_color", "font_hover_color", "font_pressed_color"]: b.add_theme_color_override(k, INK if c.get_luminance() > 0.42 else Color.WHITE)
+## Is a flat button or panel in front of the 3D here?
+func covers(p: Vector2) -> bool:
+	if screens.help.visible: return true
+	for c in [_garage_panel, _full_icon]: if c.is_visible_in_tree() and c.get_global_rect().has_point(p): return true
+	return false
+
 ## A heart you can press. It is red when "loved" is set.
 var _love: Button
 func _heart(size: Vector2, action: Callable, plain := false) -> Button:
@@ -204,6 +256,8 @@ func fill_garage(owned: Callable, equipped: String, shown: String, loved: Array)
 	_shown = shown; var c: Dictionary = Level.CARS[shown]; var mine: bool = owned.call(shown)
 	_car_name.set_text(c.name); _car_about.text = c.about; _car_speed.text = "%d km/h" % Level.kmh(shown); _car_bar.queue_redraw()
 	_equip.disabled = not mine; _equip.text = "Drive this car" if mine else "Beat level %d" % c.win; _set_heart(_love, shown in loved)
+	if _paint_car != shown: open_paint(false)
+	_paint_button.disabled = not mine; _paint_button.add_theme_color_override("font_disabled_color", PAPER); _color_button(_paint_button, Toon.paint_of(shown))
 	_equip.add_theme_color_override("font_disabled_color", PAPER); _equip.add_theme_font_size_override("font_size", 29)
 	for old in _car_row.get_children(): _car_row.remove_child(old); old.queue_free()
 	var order: Array = Level.CARS.keys().filter(func(id): return id in loved) + Level.CARS.keys().filter(func(id): return not id in loved)
@@ -240,13 +294,35 @@ func _icon(kind: String, action: Callable) -> Button:
 	var b := button("", action, false, Vector2(80, 76))
 	b.draw.connect(func():
 		var o := b.size / 2
-		if kind == "pause":
+		if kind == "full":  # four corners: pointing out, or in when it is already on
+			for x in [-1, 1]:
+				for y in [-1, 1]:
+					var far := Vector2(x * 17, y * 15); var near := Vector2(x * 7, y * 6); var tip := near if _full_on else far; var arm := (far - near) * (1.0 if _full_on else -1.0)
+					b.draw_polyline(PackedVector2Array([o + tip + Vector2(arm.x, 0), o + tip, o + tip + Vector2(0, arm.y)]), INK, 6)
+		elif kind == "pause":
 			for d in [-9, 9]: b.draw_line(o + Vector2(d, -14), o + Vector2(d, 14), INK, 8)
 		else:
 			b.draw_arc(o, 15, -PI * 0.75, PI * 0.85, 28, INK, 6, true)
 			var e := o + Vector2.from_angle(-PI * 0.75) * 15
 			b.draw_colored_polygon(PackedVector2Array([e + Vector2(-10, -10), e + Vector2(8, 4), e + Vector2(-11, 9)]), INK))
 	return b
+
+# ---- full screen ----
+var _full_icon: Button; var _full_button: Button; var _full_on := false; var _full_mode := ""
+func _make_home() -> void:
+	var c := _screen("home"); _full_icon = _icon("full", _full_pressed); c.add_child(_full_icon); _full_icon.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT); _full_icon.offset_left = -102; _full_icon.offset_right = -22; _full_icon.offset_top = 18; _full_icon.offset_bottom = 94
+func _full_pressed() -> void:
+	if _full_mode == "help": screens.help.visible = true; _drop("help")
+	else: full_screen_pressed.emit()
+func set_full_screen(mode: String) -> void:
+	if mode == _full_mode: return
+	_full_mode = mode; _full_on = mode == "on"; _full_icon.visible = mode != "app"; _full_icon.queue_redraw(); _full_button.visible = mode != "app"; _full_button.text = "Full screen: on" if _full_on else "Full screen: off" if mode == "off" else "Full screen"
+## iPhones do not let a website hide the address bar, but a home screen icon opens without one.
+func _make_help() -> void:
+	var v := _card("help"); v.add_child(pix("FULL SCREEN", 6, RED)); _add(v, label("On iPhone, add the game to your Home Screen:", 24))
+	for t in ["1. Tap the Share button in your browser", "2. Tap Add to Home Screen", "3. Open Hot Wreck from its new icon"]: v.add_child(label(t, 26))
+	_add(v, label("Stars and cars start fresh in the new icon.", 21, Color("5b6088")))
+	v.add_child(button("Got it", func(): screens.help.visible = false, true, Vector2(0, 76)))
 
 func _make_hud() -> void:
 	_hud = _full(Control.new()); add_child(_hud); screens.hud = _hud
@@ -363,7 +439,8 @@ func _make_pause() -> void:
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 15); v.add_child(row)
 	for d in [["Levels", "levels"], ["Car", "garage"], ["Home", "home"]]:
 		var b := button(d[0], goto.emit.bind(d[1])); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row.add_child(b)
-	v.add_child(_sound_button())
+	var set_row := HBoxContainer.new(); set_row.add_theme_constant_override("separation", 15); v.add_child(set_row); _full_button = button("Full screen: off", _full_pressed)
+	for b in [_sound_button(), _full_button]: b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; set_row.add_child(b)
 
 func _make_win() -> void:
 	var v := _card("won")

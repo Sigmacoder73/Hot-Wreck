@@ -23,7 +23,7 @@ var dust: Array[Dictionary] = []
 var keys := {gas = false, brake = false}
 var touches := {}                         ## finger number -> "gas" or "brake"
 const LEVELS_VERSION := 3                  ## goes up when the levels change so much that old times mean nothing
-var save := {levels = LEVELS_VERSION, open = 1, best = {}, stars = {}, mute = false, car = "buggy", all_cars = false, loved = []}
+var save := {levels = LEVELS_VERSION, open = 1, best = {}, stars = {}, mute = false, car = "buggy", all_cars = false, loved = [], paint = {}}
 var map := 0                              ## the map picked on the PICK A MAP screen
 var shown_car := "buggy"; var _garage_back := "maps"; var _speed := 0.0
 var stop := 0; var run_time := 0.0; var crashes := 0   ## the last checkpoint, the clock for the whole level, and crashes so far
@@ -40,6 +40,7 @@ func _ready() -> void:
 	ui.garage_left.connect(func(): ui.doors(show_screen.bind(_garage_back)))
 	ui.car_shown.connect(func(id): shown_car = id; sound.play("click"); _fill_garage()); ui.car_loved.connect(love)
 	ui.car_equipped.connect(func(id): if owns(id): equip(id); ui.doors(show_screen.bind("levels"), 0.15))
+	ui.car_painted.connect(paint); ui.full_screen_pressed.connect(Screen.toggle); var look := Timer.new(); look.wait_time = 0.4; look.autostart = true; look.timeout.connect(func(): ui.set_full_screen(Screen.mode())); add_child(look)   # full screen can also end by itself, with Esc or a swipe
 	lab.sound_toggled.connect(func(): ui.sound_toggled.emit()); lab.clank.connect(sound.play); ui.doors_shut.connect(sound.play.bind("clank"))
 	add_child(sound); add_child(ui); load_save()
 	ui.level_picked.connect(func(i): ui.doors(start.bind(i)))
@@ -47,7 +48,7 @@ func _ready() -> void:
 	ui.next_pressed.connect(func(): ui.doors(show_screen.bind("maps") if _map_end() else start.bind(n + 1))); ui.goto.connect(func(id): ui.doors(show_screen.bind(id)))
 	ui.sound_toggled.connect(func(): save.mute = not save.mute; _apply_mute(); store())
 	ui.unlock_pressed.connect(func(): save.open = defs.size(); save.all_cars = true; store(); show_screen("levels"))
-	_apply_mute(); show_screen("home"); lab.enter(true)
+	lab.repaint(); _apply_mute(); show_screen("home"); lab.enter(true)
 
 # ---- saving ----
 func load_save() -> void:
@@ -67,6 +68,10 @@ func load_save() -> void:
 	elif d.get("old_cars") is Array: save.old_cars = d.old_cars
 	save.car = str(d.get("car", "buggy"))
 	save.loved = d.loved.filter(func(id): return Level.CARS.has(id)) if d.get("loved") is Array else []
+	save.paint = {}; Toon.paints.clear()
+	if d.get("paint") is Dictionary:
+		for id in d.paint:
+			if Level.CARS.has(id) and Color.html_is_valid(str(d.paint[id])): save.paint[id] = str(d.paint[id]); Toon.paints[id] = Color(save.paint[id])
 	if not Level.CARS.has(save.car) or not owns(save.car): save.car = "buggy"
 func store() -> void:
 	var f := FileAccess.open(save_path, FileAccess.WRITE)
@@ -80,6 +85,13 @@ func love(id: String) -> void:
 	if id in save.loved: save.loved.erase(id)
 	else: save.loved.append(id); sound.play("flip")
 	store(); _fill_garage()
+## Paints a car. While a finger is still moving over the colours, done is false and nothing is saved yet.
+func paint(id: String, color: Color, done: bool) -> void:
+	if not owns(id): return
+	if color.is_equal_approx(Toon.CAR_COLORS[id]): Toon.paints.erase(id); save.paint.erase(id)
+	else: Toon.paints[id] = color; save.paint[id] = color.to_html(false)
+	lab.repaint()
+	if done: store()
 ## A car is yours once you have beaten its level.
 func owns(id: String) -> bool: return Level.CARS[id].win == 0 or save.get("all_cars", false) or id in save.get("old_cars", []) or save.stars.has(Level.CARS[id].win - 1)
 func equip(id: String) -> void:
@@ -102,7 +114,7 @@ func show_screen(id: String) -> void:
 	else: world.cam.current = true
 	_far = -1.0
 	if lab.visible or L == null: _light({sky = ["14142a"], sun = "fff0dc", sun_power = 1.0, shade = "aab4e8", shade_power = 0.75})
-	ui.show_screen(id)
+	ui.set_full_screen(Screen.mode()); ui.show_screen(id)
 var _far := -1.0; var _high := 0.0
 func _light(look: Dictionary) -> void:
 	_air.background_color = Color(look.sky[0]); _air.ambient_light_color = Color(look.shade); _air.ambient_light_energy = look.shade_power; _sun.light_color = Color(look.sun); _sun.light_energy = look.sun_power
@@ -157,12 +169,14 @@ func _wreck() -> void:
 	for i in 34:
 		var is_wheel := i < 2; var c := L.car
 		bits.append({wheel = is_wheel, p = Vector2(S.px[i], S.py[i]) if is_wheel else Vector2(S.x + randf_range(-0.8, 0.8) * c.wb, S.y - randf() * c.h),
-			v = Vector2(S.mvx * 0.5 + randf_range(-260, 260), -120 - randf() * 430), a = S.a, w = randf_range(-8, 8), r = c.r * 0.7 if is_wheel else randf_range(4, 10), z = randf_range(-1.6, 1.4), c = Toon.TYRE if is_wheel else [Toon.CAR_COLORS[L.car_id], Toon.CAR_COLORS[L.car_id], Toon.STEEL, Toon.HUB].pick_random()})
+			v = Vector2(S.mvx * 0.5 + randf_range(-260, 260), -120 - randf() * 430), a = S.a, w = randf_range(-8, 8), r = c.r * 0.7 if is_wheel else randf_range(4, 10), z = randf_range(-1.6, 1.4), c = Toon.TYRE if is_wheel else [Toon.paint_of(L.car_id), Toon.paint_of(L.car_id), Toon.STEEL, Toon.HUB].pick_random()})
 
 # ---- input: each half of the screen is a pedal, and several fingers work at once ----
 func _input(e: InputEvent) -> void:
 	if ui.busy: return
-	if screen in ["home", "garage"] and (e is InputEventScreenTouch or e is InputEventScreenDrag): lab.touch(e); return
+	if screen in ["home", "garage"] and (e is InputEventScreenTouch or e is InputEventScreenDrag):
+		if not (e is InputEventScreenTouch and e.pressed and ui.covers(e.position)): lab.touch(e)
+		return
 	if e is InputEventScreenTouch:
 		var view := get_viewport().get_visible_rect().size
 		var icon = ui.icon_at(e.position) if e.pressed and screen == "play" else null
@@ -174,6 +188,7 @@ func _input(e: InputEvent) -> void:
 			KEY_RIGHT, KEY_D: keys.gas = e.pressed and screen == "play"
 			KEY_LEFT, KEY_A: keys.brake = e.pressed and screen == "play"
 			KEY_ESCAPE, KEY_P: if e.pressed: _back_pressed(false)
+			KEY_F: if e.pressed: Screen.toggle()
 			KEY_R: if e.pressed and screen in ["play", "paused"]: to_stop()
 			KEY_ENTER, KEY_SPACE:
 				if e.pressed: match screen:
