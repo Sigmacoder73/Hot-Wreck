@@ -9,6 +9,11 @@ const ENGINE_BUILD := 4.0    ## how quickly the engine reaches full power (small
 const BRAKES := 900.0        ## stopping power (smaller = longer, heavier stops)
 const ROLL_ON := 80.0        ## slow-down with no pedal (smaller = carries more momentum)
 const MAX_SPIN := 4.6        ## fastest turn in the air
+## TRICKS: on a gold trick pad the car spins fast, and when you let go it finishes the flip and lands on its wheels.
+const TRICK_SPIN := 7.4      ## fastest turn after a trick pad
+const TRICK_TILT := 15.0     ## how quickly it starts to turn. The same for every car, so all of them can flip
+const TRICK_SPEED := 440.0   ## a trick pad throws the car up, not far
+const CATCH := 28.0          ## how strongly the car straightens itself when you let go
 const MASS: Array[float] = [1.0, 1.0, 0.25, 0.25]   ## wheels, then roof: most weight is down low
 const TOTAL := 2.5
 const CRUMBLE_WAIT := 0.34
@@ -28,6 +33,7 @@ var power := 0.0           ## engine power now, 0 to 1 (below 0 = reverse)
 var spin := 0.0
 var flips := 0
 var flip_dir := 0.0
+var trick := false         ## in the air after a trick pad
 var wheel: Array[float] = [0.0, 0.0]
 var x := 110.0; var y := 0.0; var a := 0.0
 var mvx := 0.0; var mvy := 0.0; var w := 0.0
@@ -105,7 +111,13 @@ func step(gas: int) -> void:
 	# leaning: gas lifts the nose, brake drops it
 	var air := ground <= 0
 	var al: float = -gas * c.tilt * (1.0 if air else 0.15) * DT
-	var can_spin := absf(w) < MAX_SPIN or signf(al) != signf(w)
+	if air and gas == 0 and (trick or absf(spin) > PI):  # let go in a flip: carry on to wheels down, or turn back if that is much closer
+		var way := signf(w) if absf(w) > 0.5 else signf(spin); var left := fposmod(-a * way, TAU)
+		if left > PI * 1.5: left -= TAU
+		al = clampf(36 * left * way - 12 * w, -CATCH, CATCH) * DT
+	elif air and trick: al = -gas * TRICK_TILT * DT
+	var top := TRICK_SPIN if trick or absf(spin) > PI else MAX_SPIN
+	var can_spin := absf(w) < top or signf(al) != signf(w)
 	var damp := 1.2 * DT if air and gas == 0 else 0.0
 	var ox := px.duplicate(); var oy := py.duplicate()
 	for i in 4:
@@ -159,7 +171,7 @@ func step(gas: int) -> void:
 					px[i] += nx * k; py[i] += ny * k
 					if hit[i] == null or ny / d < hny[i]:
 						hit[i] = q; hnx[i] = nx / d; hny[i] = ny / d; hqx[i] = qx; hqy[i] = qy
-	ground = maxf(0, ground - DT); var kick := 0.0
+	ground = maxf(0, ground - DT); var kick := 0.0; var gold := false
 	for i in 4:
 		vx[i] = (px[i] - ox[i]) / DT; vy[i] = (py[i] - oy[i]) / DT
 		var v := sqrt(vx[i] * vx[i] + vy[i] * vy[i])
@@ -170,7 +182,7 @@ func step(gas: int) -> void:
 			continue
 		if i > 1:
 			dead = "roof"; continue
-		kick = maxf(kick, q.bounce)
+		kick = maxf(kick, q.bounce); gold = gold or q.trick
 		var tx := -hny[i]; var ty := hnx[i]; var sx := q.vx; var sy := q.vy; var m := q.mover
 		if q.w:
 			sx -= (hqy[i] - m.y) * q.w; sy += (hqx[i] - m.x) * q.w
@@ -192,6 +204,11 @@ func step(gas: int) -> void:
 		var up := 0.0
 		for i in 4: up += vy[i] * MASS[i] / TOTAL
 		for i in 4: vy[i] -= up + kick
+		if gold:  # a trick pad: straight up, level, and not too far
+			var along := 0.0
+			for i in 4: along += vx[i] * MASS[i] / TOTAL
+			for i in 4: vx[i] = clampf(along, -TRICK_SPEED, TRICK_SPEED); vy[i] = -kick
+			ground = 0; spin = 0; trick = true
 	for m in movers:
 		if m.k != "seesaw": continue
 		var i: int = m.i
@@ -216,7 +233,7 @@ func step(gas: int) -> void:
 	mvx /= TOTAL; mvy /= TOTAL; x = cx; y = cy
 	if ground > 0:
 		if absf(spin) > 5 and dead == "": flips += int((absf(spin) - 5) / TAU) + 1; flip_dir = signf(spin)
-		spin = 0
+		spin = 0; trick = false
 	else: spin += da
 	if cy > L.sink(cx): dead = "fall"
 	if dead == "" and cx > L.finish_x: win = true

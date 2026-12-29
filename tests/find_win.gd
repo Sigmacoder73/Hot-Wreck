@@ -7,7 +7,7 @@ const KEY := {"G": 1, ".": 0, "B": -1}
 var L: Level
 func copy(S: Sim) -> Sim:
 	var C := Sim.new(L)
-	for k in ["t", "dead", "win", "ground", "power", "spin", "flips", "flip_dir", "x", "y", "a", "mvx", "mvy", "w"]: C.set(k, S.get(k))
+	for k in ["t", "dead", "win", "ground", "power", "spin", "flips", "flip_dir", "trick", "x", "y", "a", "mvx", "mvy", "w"]: C.set(k, S.get(k))
 	for k in ["px", "py", "vx", "vy", "s", "wheel"]: C.set(k, S.get(k).duplicate())
 	return C
 ## Holds one button for a quarter of a second. Returns 1 when the stretch is won, -1 after a crash.

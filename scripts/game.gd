@@ -22,7 +22,7 @@ var bits: Array[Dictionary] = []
 var dust: Array[Dictionary] = []
 var keys := {gas = false, brake = false}
 var touches := {}                         ## finger number -> "gas" or "brake"
-const LEVELS_VERSION := 4                  ## goes up when the levels change so much that old times mean nothing
+const LEVELS_VERSION := 5                  ## goes up when the levels change so much that old times mean nothing
 var save := {levels = LEVELS_VERSION, open = 1, best = {}, stars = {}, mute = false, car = "buggy", all_cars = false, loved = [], paint = {}, cars = [], skins = [], skin = {}, crates = 0, early = 0}
 const OLD_WIN := {"sedan": 1, "classic": 3, "bike": 5, "bus": 7, "monster": 10, "super": 13}   ## before crates, beating these levels gave a car (counted from 0)
 var map := 0                              ## the map picked on the PICK A MAP screen
@@ -67,6 +67,7 @@ func load_save() -> void:
 	save.skins = d.skins.filter(func(id): return Prizes.SKINS.has(id)) if d.get("skins") is Array else []
 	save.crates = maxi(0, int(d.get("crates", 0))); save.early = maxi(0, int(d.get("early", 0)))
 	var version := int(d.get("levels", 1))
+	if version < 5: save.best = {}   # trick pads were added all through the levels, so times start again
 	if version < 4:  # from before crates: keep every car and star, but the levels have a new ending, so times start again
 		for id in OLD_WIN: if save.stars.has(OLD_WIN[id]) or (d.get("old_cars") is Array and id in d.old_cars): save.cars.append(id)
 		if version < 2: save.stars = {}   # the 15 short levels were different ones
@@ -305,13 +306,15 @@ func _drive(delta: float, gas: int) -> void:
 	while leftover >= Sim.DT:
 		leftover -= Sim.DT
 		if S.dead != "" or S.win: continue
-		var before := S.flips; var fall := S.mvy
+		var before := S.flips; var fall := S.mvy; var was := S.trick; var turned := absf(S.spin)
 		S.step(gas)
+		if S.trick and not was and flips < Prizes.FLIPS: ui.shout("Hold gas!")
+		if S.trick and gas and turned < 3.6 and absf(S.spin) >= 3.6 and flips < Prizes.FLIPS: ui.shout("Let go!")
 		if fall - S.mvy > 70: _thud(fall - S.mvy)
 		if S.flips > before: flips += S.flips - before; ui.shout("Double flip!" if S.flips - before > 1 else "Backflip!" if S.flip_dir < 0 else "Front flip!"); sound.play("flip")
 		if S.bounced and S.t - _last_boing > 0.2: _last_boing = S.t; sound.play("boing"); shake = maxf(shake, 3)
 		if S.dead == "fall" and L.theme >= 2: _splash()
-		if S.dead == "" and stop < L.stops.size() - 1 and S.x > L.stops[stop + 1].x: stop += 1; ui.set_progress(L, stop); ui.shout("Trick pads!" if stop == L.stops.size() - 1 else "Checkpoint!"); sound.play("flip")
+		if S.dead == "" and stop < L.stops.size() - 1 and S.x > L.stops[stop + 1].x: stop += 1; ui.set_progress(L, stop); ui.shout("Trick pads!" if stop == L.stops.size() - 1 else "Trick pad!" if L.tricks.any(func(p): return p.x > L.stops[stop].x and p.x < L.stops[stop + 1].x) else "Checkpoint!"); sound.play("flip")
 		if S.dead != "": _wreck()
 		elif S.win: _win(); return
 	if S.dead == "" and S.ground > 0 and gas and randf() < 0.5:

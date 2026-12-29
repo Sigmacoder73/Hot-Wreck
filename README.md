@@ -66,7 +66,7 @@ Every level has a challenge. Do all three in one run and you win a crate:
 
 1. Beat the crate time shown on the level card.
 2. Do not crash, and do not go back to a flag.
-3. Land at least 2 flips. The bouncy trick pads near the end of every level are made for this.
+3. Land at least 2 flips. The gold **FLIP** pads make this easy: hold the gas in the air, then let go, and the car lands on its wheels. Every level has at least three.
 
 Levels 1 and 2 give 2 crates in total. The other levels give one every time.
 

@@ -62,6 +62,7 @@ func _finish_slice() -> void:
 	for h in L.hazards: if mine.call(h.x): _making.jobs.append(_add_hazard.bind(h, home))
 	for q in L.boosts: if mine.call(q.x): _making.jobs.append(_add_boost.bind(q, home))
 	for q in L.bouncers: if mine.call(q.x): _making.jobs.append(_add_bouncer.bind(q, home))
+	for q in L.tricks: if mine.call(q.x): _making.jobs.append(_add_trick.bind(q, home))
 	for i in range(1, L.stops.size()): if mine.call(L.stops[i].x): _making.jobs.append(_add_stop.bind(i, home))
 	_making = null; _task = -1
 func _stop_task() -> void:
@@ -240,6 +241,16 @@ func _add_bouncer(b: Vector3, home: Maps) -> void:
 	var v := Toon.new(); var n := maxi(3, int(b.z / 24))
 	for i in n: v.block(at(b.x + i * b.z / n, b.y, -2.5), at(b.x + (i + 1) * b.z / n, b.y - 5, 1.6), Color("ff6fa8") if i % 2 else Color.WHITE, 0.1)
 	for i in 3: for k in 3: v.block(at(b.x + b.z * (0.2 + i * 0.3) - 7, b.y + 16 - k * 5, 1.75), at(b.x + b.z * (0.2 + i * 0.3) + 7, b.y + 13 - k * 5, 2.0), Toon.STEEL, 0.05)
+	home.add_child(Toon.part(v.finish()))
+
+## A gold trick pad with a sign, so you can see a flip coming.
+func _add_trick(b: Vector3, home: Maps) -> void:
+	var v := Toon.new(); var n := 5
+	for i in n: v.block(at(b.x + i * b.z / n, b.y, -2.6), at(b.x + (i + 1) * b.z / n, b.y - 6, 1.7), Toon.NAVY if i % 2 else Toon.AMBER, 0.1)
+	for i in 4: for k in 3: v.block(at(b.x + b.z * (0.14 + i * 0.24) - 7, b.y + 17 - k * 6, 1.8), at(b.x + b.z * (0.14 + i * 0.24) + 7, b.y + 13 - k * 6, 2.05), Toon.STEEL, 0.05)
+	var o := at(b.x + b.z / 2, b.y, -4.2); var w := Toon.text_width("FLIP") * 0.2; var c := Vector2(o.x, o.y + 4.6)
+	for side in [-1, 1]: v.block(o + Vector3(side * w * 0.42 - 0.16, 0, -0.3), o + Vector3(side * w * 0.42 + 0.16, 3.8, 0), Toon.DARK)
+	v.extrude(Toon.rrect(c - Vector2(w / 2 + 0.6, 1.15), c + Vector2(w / 2 + 0.6, 1.15), 0.6), -4.4, -4.05, 0.1, Toon.AMBER); v.text("FLIP", Vector3(c.x - w / 2, c.y, -4.02), 0.2, Toon.NAVY, 0.12, 0.85, true)
 	home.add_child(Toon.part(v.finish()))
 
 ## A checkpoint: a grey flag on a post that turns green once you pass it.

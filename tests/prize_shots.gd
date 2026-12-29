@@ -11,5 +11,5 @@ func run() -> void:
 	g.show_screen("maps"); g.show_screen("crate"); await shot("crate"); g.open_crate(0.27); await shot("shake", 0.8); await shot("burst", 0.5); await shot("prize", 1.2)
 	g.show_screen("garage"); g.ui.open_skins(true); await shot("skins"); g.save.skins = ["blaze", "frozen", "galaxy"]
 	for d in [["buggy", "blaze"], ["sedan", "frozen"], ["super", "galaxy"], ["bike", "blaze"], ["buggy", "frozen"], ["buggy", "galaxy"]]: g.lab._table.rotation.y = -0.5; g.ui.car_shown.emit(d[0]); g.wear(d[0], d[1]); await shot(d[0] + "_" + d[1], 1.0)
-	g.save.car = "buggy"; g.start(0); g.world._intro = 0; g.keys.gas = true; await shot("drive", 2.0); g.keys.gas = false
+	g.save.car = "buggy"; g.start(0); g.world._intro = 0; var pad: Vector3 = g.L.tricks[0]; g.S.px = PackedFloat64Array(Array(g.S.px).map(func(v): return v + pad.x - 330 - g.S.x)); g.S.py = PackedFloat64Array(Array(g.S.py).map(func(v): return v + g.L.road_y(pad.x - 330) - g.L.stops[0].y)); g.keys.gas = true; await shot("pad", 0.9); await shot("hold", 0.6); await shot("flip", 0.45); g.keys.gas = false; await shot("land", 0.5)
 	g._prize = "sedan"; g.run_time = 60; g.flips = 2; g.save.stars.erase(3); g.save.cars = []; g.n = 3; g._win(); await shot("won", 1.3); quit()

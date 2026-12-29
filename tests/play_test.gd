@@ -58,6 +58,15 @@ func crates() -> void:
 	g.paint("sedan", Color("ff0000"), true); check("painting goes over a skin", g.save.skin.is_empty() and g.save.paint.sedan == "ff0000")
 	g.start(0); var s := Sim.new(g.L); for i in 40: s.step(0)
 	s.spin = TAU * 2; s.ground = 0.07; s.step(0); check("a double flip counts as two", s.flips == 2)
+	g.start(0); var pad: Vector3 = g.L.tricks[0]; skip(pad.x - 160); g.flips = 0; g.keys.gas = true
+	for i in 300:
+		await process_frame
+		if g.S.trick and g.S.spin < -3.6: break
+	g.keys.gas = false; check("holding the gas on a gold pad starts a flip", g.S.trick and g.S.dead == "")
+	for i in 300:
+		await process_frame
+		if not g.S.trick: break
+	await wait(0.5); check("letting go lands it on its wheels, and it counts", g.flips == 1 and g.S.dead == "" and absf(g.S.a) < 0.4)
 func run() -> void:
 	out = OS.get_cmdline_user_args()[0]
 	g = load("res://main.tscn").instantiate(); g.save_path = "user://test_save.json"

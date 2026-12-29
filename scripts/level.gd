@@ -23,7 +23,7 @@ static func kmh(id: String) -> int: return roundi(CARS[id].vmax * KMH)
 
 class Seg:
 	var x1: float; var y1: float; var x2: float; var y2: float
-	var mu := 1.0; var boost := false; var bounce := 0.0; var vx := 0.0; var vy := 0.0; var w := 0.0
+	var mu := 1.0; var boost := false; var bounce := 0.0; var trick := false; var vx := 0.0; var vy := 0.0; var w := 0.0
 	var mover: Dictionary = {}
 	func _init(a: float, b: float, c: float, d: float) -> void:
 		x1 = a; y1 = b; x2 = c; y2 = d
@@ -42,6 +42,7 @@ var hazards: Array[Dictionary] = []
 var boosts: Array[Vector3] = []
 var ice: Array[Vector2] = []
 var bouncers: Array[Vector3] = []
+var tricks: Array[Vector3] = []    ## gold trick pads
 var stops: Array[Vector2] = []     ## checkpoints. The first one is the start line
 var mgrid := {}; var hgrid := {}   ## moving parts and dangers, sorted by place
 var _deep := {}; var _starts := PackedFloat32Array()
@@ -57,6 +58,7 @@ var _line := PackedVector2Array()
 var _mu := 1.0
 var _boost := false
 var _bounce := 0.0
+var _trick := false
 var _ice_from := 0.0
 
 func _init(def: Dictionary, with_car := "buggy") -> void:
@@ -65,7 +67,7 @@ func _init(def: Dictionary, with_car := "buggy") -> void:
 	_line.append(Vector2(_x, _y))
 	_seg(_x, _y - 700, _x, _y)
 	flat(170); stops.append(Vector2(_x, _y))
-	for room: Callable in def.rooms + ([trick_finish] if def.get("tricks", true) else []):  # stretches of road with a checkpoint between them
+	for room: Callable in rooms_of(def):  # stretches of road with a checkpoint between them
 		flat(90); room.call(self); flat(170); stops.append(Vector2(_x, _y))
 	stops.pop_back(); finish_x = _x; finish_y = _y
 	flat(390)
@@ -88,11 +90,21 @@ func _init(def: Dictionary, with_car := "buggy") -> void:
 			if not grid.has(c): grid[c] = [] as Array[Seg]
 			grid[c].append(s)
 
-## Every level ends with two springy pads that throw any car high enough for a flip.
-static func trick_finish(b: Level) -> void: b.flat(330).bounce(130, 540).flat(1500).bounce(130, 540).flat(1500)
-const TRICK_TIME := 9.0   ## seconds a good driver needs for that last stretch
+## TRICK PADS: gold pads that throw any car high enough for an easy flip.
+## A single one comes along every few stretches, and every level ends with two.
+static func trick_spot(b: Level) -> void: b.flat(200).trick().flat(1350)
+static func trick_finish(b: Level) -> void: b.flat(200).trick().flat(1350).trick().flat(1350)
+static func spots(def: Dictionary) -> int: return clampi(def.rooms.size() / 4, 1, 5) if def.get("tricks", true) else 0
+static func rooms_of(def: Dictionary) -> Array:
+	if not def.get("tricks", true): return def.rooms
+	var out := []; var many := spots(def); var size: int = def.rooms.size()
+	for i in size:
+		out.append(def.rooms[i])
+		for k in many: if i == size * (k + 1) / (many + 1) - (1 if size > 3 else 0): out.append(trick_spot)
+	return out + [trick_finish]
+const SPOT_TIME := 5.0; const TRICK_TIME := 8.5   ## seconds a good driver needs for one pad, and for the last two
 ## A good time for a level. Slow cars get more.
-static func par_of(def: Dictionary, with_car: String) -> float: return (def.par + (TRICK_TIME if def.get("tricks", true) else 0.0)) * maxf(1, 110.0 / kmh(with_car))
+static func par_of(def: Dictionary, with_car: String) -> float: return (def.par + (TRICK_TIME + SPOT_TIME * spots(def) if def.get("tricks", true) else 0.0)) * maxf(1, 110.0 / kmh(with_car))
 func _place(into: Dictionary, what: Dictionary, x: float) -> void:
 	for c in range(floori((x - 600) / 600), floori((x + 600) / 600) + 1):
 		if not into.has(c): into[c] = [] as Array[Dictionary]
@@ -124,7 +136,7 @@ func water(at: float) -> float:
 
 func _seg(a: float, b: float, c: float, d: float) -> void:
 	var s := Seg.new(a, b, c, d)
-	s.mu = _mu; s.boost = _boost; s.bounce = _bounce
+	s.mu = _mu; s.boost = _boost; s.bounce = _bounce; s.trick = _trick
 	segs.append(s)
 
 func _to(nx: float, ny: float) -> void:
@@ -176,6 +188,11 @@ func boost(length := 110.0) -> Level:
 func bounce(length := 120.0, power := 420.0) -> Level:
 	_bounce = power; bouncers.append(Vector3(_x, _y, length))
 	_to(_x + length, _y); _bounce = 0.0; return self
+
+## A gold trick pad. It throws every car equally high, also where gravity is lower.
+func trick() -> Level:
+	_trick = true; _bounce = 610.0 * sqrt(gravity / GRAVITY); tricks.append(Vector3(_x, _y, 150))
+	_to(_x + 150, _y); _bounce = 0.0; _trick = false; return self
 
 # ---- moving parts and dangers ----
 func platform(o: Dictionary) -> Level:
