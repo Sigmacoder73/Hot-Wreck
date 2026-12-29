@@ -1,0 +1,256 @@
+class_name UI
+extends CanvasLayer
+## The flat menus on top of the 3D: levels, driving display, pause, win, and the steel doors.
+## The home screen itself is 3D, see lab.gd.
+const INK := Color("1c1c34"); const PAPER := Color("e4e7f3"); const RED := Color("d92d25"); const AMBER := Color("f4d35e"); const STEEL := Color("c3c8de")
+
+signal doors_shut; signal level_picked(i: int); signal resume_pressed; signal restart_pressed
+signal pause_pressed; signal next_pressed; signal goto(screen: String); signal sound_toggled; signal unlock_pressed
+
+var bold := FontVariation.new()
+var screens := {}
+var icons := {}
+var busy := false                       ## true while the doors are moving
+var _hud: Control; var _bar: MarginContainer
+var _time: Label; var _level: Label; var _tip: PanelContainer; var _tip_text: Label; var _shout: Pix
+var _grid: GridContainer; var _pause_info: Label
+var _win_title: Pix; var _win_info: Label; var _win_stars: Control; var _next: Button; var _stars := 0
+var _sound_buttons: Array[Button] = []
+var _doors: Array[Control] = []; var _blocker: Control; var _cards := {}; var _stamp := 9.0
+var _tip_tween: Tween; var _shout_tween: Tween
+
+func _ready() -> void:
+	bold.base_font = ThemeDB.fallback_font; bold.variation_embolden = 0.7
+	_make_levels(); _make_hud(); _make_pause(); _make_win(); _make_doors()
+	get_viewport().size_changed.connect(_fit_safe_area); _fit_safe_area()
+
+## Headline lettering made of square blocks, the same letters as the 3D signs.
+class Pix extends Control:
+	var text := ""; var cell := 6.0; var color := Color.WHITE; var back := Color("1c1c34"); var edge := 0.0
+	func set_text(t: String) -> void: text = t; custom_minimum_size = Vector2(Vox.text_width(t) * cell, cell * 8); queue_redraw()
+	func _draw() -> void:
+		var o := Vector2((size.x - Vox.text_width(text) * cell) / 2, (size.y - cell * 7) / 2); var p := Vox.pixels(text)
+		if edge:
+			for q in p: draw_rect(Rect2(o + Vector2(q) * cell - Vector2(edge, edge), Vector2(cell + edge * 2, cell * 1.9 + edge * 2)), back)
+		for q in p: draw_rect(Rect2(o + Vector2(q) * cell + Vector2(0, cell * 0.45), Vector2(cell + 0.5, cell)), color.darkened(0.4))
+		for q in p: draw_rect(Rect2(o + Vector2(q) * cell, Vector2(cell + 0.5, cell + 0.5)), color)
+func pix(text: String, cell: float, color := INK, edge := 0.0) -> Pix:
+	var p := Pix.new(); p.cell = cell; p.color = color; p.edge = edge; p.mouse_filter = Control.MOUSE_FILTER_IGNORE; p.set_text(text); return p
+
+func box(color: Color, radius := 5, border := 4, drop := 0) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new(); s.bg_color = color; s.border_color = INK
+	s.set_border_width_all(border); s.set_corner_radius_all(radius); s.corner_detail = 1
+	s.content_margin_left = 24; s.content_margin_right = 24; s.content_margin_top = 10; s.content_margin_bottom = 10
+	if drop: s.shadow_color = INK; s.shadow_size = 1; s.shadow_offset = Vector2(0, drop)
+	return s
+
+func label(text: String, size: int, color := INK, font: Font = null, outline := 0) -> Label:
+	var l := Label.new(); l.text = text; l.label_settings = LabelSettings.new()
+	l.label_settings.font = font if font else bold; l.label_settings.font_size = size; l.label_settings.font_color = color
+	l.label_settings.outline_size = outline; l.label_settings.outline_color = INK
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+func button(text: String, action: Callable, main := false, min_size := Vector2(0, 72)) -> Button:
+	var b := Button.new(); b.text = text; b.custom_minimum_size = min_size; b.focus_mode = Control.FOCUS_NONE
+	var c := RED if main else PAPER; var ink := Color.WHITE if main else INK
+	b.add_theme_stylebox_override("normal", box(c, 5, 4, 7)); b.add_theme_stylebox_override("hover", box(c.lightened(0.12), 5, 4, 7))
+	var down := box(c.darkened(0.1)); down.content_margin_top = 17; down.content_margin_bottom = 3
+	b.add_theme_stylebox_override("pressed", down); b.add_theme_stylebox_override("disabled", box(Color("6a6f92"), 5, 3))
+	for k in ["font_color", "font_hover_color", "font_pressed_color"]: b.add_theme_color_override(k, ink)
+	b.draw.connect(_screws.bind(b, 9.0, 2.5))
+	b.add_theme_font_override("font", bold); b.add_theme_font_size_override("font_size", 32 if main else 25)
+	b.pressed.connect(action)
+	return b
+
+func _screws(c: Control, inset: float, r: float) -> void:
+	for x in [inset, c.size.x - inset]:
+		for y in [inset, c.size.y - inset]: c.draw_rect(Rect2(x - r, y - r, r * 2, r * 2), Color(INK, 0.55))
+
+func _full(c: Control) -> Control:
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); c.mouse_filter = Control.MOUSE_FILTER_IGNORE; return c
+
+func _screen(id: String, back := Color.TRANSPARENT) -> Control:
+	var c := _full(ColorRect.new()); c.color = back
+	if back.a > 0: c.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(c); screens[id] = c
+	return c
+
+func _sound_button() -> Button:
+	var b := button("Sound: on", sound_toggled.emit); _sound_buttons.append(b); return b
+
+func set_muted(m: bool) -> void:
+	for b in _sound_buttons: b.text = "Sound: off" if m else "Sound: on"
+
+func _make_levels() -> void:
+	var c := _screen("levels", Color("20223f"))
+	var m := _full(MarginContainer.new())
+	for side in ["left", "right"]: m.add_theme_constant_override("margin_" + side, 90)
+	for side in ["top", "bottom"]: m.add_theme_constant_override("margin_" + side, 24)
+	c.add_child(m)
+	var col := VBoxContainer.new(); col.add_theme_constant_override("separation", 18); m.add_child(col)
+	var head := HBoxContainer.new(); head.add_theme_constant_override("separation", 16); col.add_child(head)
+	var t := pix("PICK A TEST", 7, AMBER); t.size_flags_vertical = Control.SIZE_SHRINK_CENTER; head.add_child(t)
+	var gap := Control.new(); gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL; head.add_child(gap)
+	head.add_child(button("Unlock all (testing)", unlock_pressed.emit)); head.add_child(button("Home", goto.emit.bind("home")))
+	_grid = GridContainer.new(); _grid.columns = 5; _grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_grid.add_theme_constant_override("h_separation", 16); _grid.add_theme_constant_override("v_separation", 18); col.add_child(_grid)
+
+func fill_levels(defs: Array, open: int, stars: Dictionary) -> void:
+	for old in _grid.get_children(): old.queue_free()
+	for i in defs.size():
+		var b := button("", level_picked.emit.bind(i)); b.disabled = i >= open
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var v := _full(VBoxContainer.new()); v.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_theme_constant_override("separation", 0); b.add_child(v)
+		v.add_theme_constant_override("separation", 5)
+		if b.disabled: v.add_child(_lock()); v.modulate.a = 0.85
+		else: v.add_child(pix(str(i + 1), 6, Maps.COLORS[defs[i].theme]))
+		var l := label(defs[i].name, 21, PAPER if b.disabled else INK); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(l)
+		if not b.disabled: v.add_child(_star_row(func(): return stars.get(i, 0), 11))
+		var tag := label(Maps.NAMES[defs[i].theme], 15, Color.WHITE); var strip := PanelContainer.new(); var sb := StyleBoxFlat.new(); sb.bg_color = Maps.COLORS[defs[i].theme]; sb.content_margin_left = 8; sb.content_margin_right = 8  # which map it is on
+		strip.add_theme_stylebox_override("panel", sb); strip.add_child(tag); strip.position = Vector2(4, 4); strip.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(strip)
+		_grid.add_child(b)
+
+func _lock() -> Control:
+	var c := Control.new(); c.custom_minimum_size = Vector2(30, 36); c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(func():
+		var o := Vector2(c.size.x / 2, 0); c.draw_rect(Rect2(o + Vector2(-9, 4), Vector2(18, 16)), INK, false, 5); c.draw_rect(Rect2(o + Vector2(-15, 16), Vector2(30, 20)), INK); c.draw_rect(Rect2(o + Vector2(-2, 22), Vector2(4, 8)), AMBER))
+	return c
+
+func _star_row(count: Callable, r: float, big := false) -> Control:
+	var c := Control.new(); c.custom_minimum_size = Vector2(r * 8, r * 2.4); c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(func():
+		for i in 3:
+			var p := PackedVector2Array()
+			for j in 10: p.append(Vector2(c.size.x / 2 + (i - 1) * r * 2.4, c.size.y / 2) + Vector2.from_angle(-PI / 2 + j * PI / 5) * (r if j % 2 == 0 else r * 0.45))
+			if big: # win screen: each star is stamped on in turn
+				var k := clampf(_stamp * 3 - i, 0, 1); var mid := Vector2(c.size.x / 2 + (i - 1) * r * 2.4, c.size.y / 2)
+				c.draw_colored_polygon(p, Color("a5abc6"))
+				if i < count.call() and k > 0:
+					for j in 10: p[j] = mid + (p[j] - mid) * lerpf(2.6, 1.0, k * k)
+					c.draw_colored_polygon(p, Color(Color("f0a800"), k)); p.append(p[0]); c.draw_polyline(p, Color(INK, k), 4)
+			else: c.draw_colored_polygon(p, Color("e89a00") if i < count.call() else Color("a5abc6")))
+	return c
+
+func _icon(kind: String, action: Callable) -> Button:
+	var b := button("", action, false, Vector2(80, 76))
+	b.draw.connect(func():
+		var o := b.size / 2
+		if kind == "pause":
+			for d in [-9, 9]: b.draw_line(o + Vector2(d, -14), o + Vector2(d, 14), INK, 8)
+		else:
+			b.draw_arc(o, 15, -PI * 0.75, PI * 0.85, 28, INK, 6, true)
+			var e := o + Vector2.from_angle(-PI * 0.75) * 15
+			b.draw_colored_polygon(PackedVector2Array([e + Vector2(-10, -10), e + Vector2(8, 4), e + Vector2(-11, 9)]), INK))
+	return b
+
+func _make_hud() -> void:
+	_hud = _full(Control.new()); add_child(_hud); screens.hud = _hud
+	_bar = MarginContainer.new(); _bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE); _bar.mouse_filter = Control.MOUSE_FILTER_IGNORE; _hud.add_child(_bar)
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 14); row.mouse_filter = Control.MOUSE_FILTER_IGNORE; _bar.add_child(row)
+	var tag := PanelContainer.new(); tag.add_theme_stylebox_override("panel", box(INK, 12, 0)); tag.size_flags_vertical = Control.SIZE_SHRINK_BEGIN; tag.mouse_filter = Control.MOUSE_FILTER_IGNORE; row.add_child(tag)
+	var r2 := HBoxContainer.new(); r2.add_theme_constant_override("separation", 16); tag.add_child(r2)
+	_level = label("", 25, PAPER); _time = label("0.0", 25, AMBER); _time.custom_minimum_size.x = 60; r2.add_child(_level); r2.add_child(_time)
+	var space := Control.new(); space.size_flags_horizontal = Control.SIZE_EXPAND_FILL; space.mouse_filter = Control.MOUSE_FILTER_IGNORE; row.add_child(space)
+	# normal buttons only follow the first finger, so game.gd checks these two itself (see icon_at)
+	for d in [["restart", restart_pressed], ["pause", pause_pressed]]:
+		var b := _icon(d[0], func(): pass); b.mouse_filter = Control.MOUSE_FILTER_IGNORE; row.add_child(b); icons[d[0]] = {button = b, action = d[1]}
+	_tip = PanelContainer.new(); _tip.add_theme_stylebox_override("panel", box(PAPER, 12)); _tip_text = label("", 25); _tip.add_child(_tip_text); _tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tip_row := CenterContainer.new(); tip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE; tip_row.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE); tip_row.offset_top = 112; tip_row.add_child(_tip); _hud.add_child(tip_row)
+	_shout = pix("", 13, Color("fff3df"), 7); _shout.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_shout.offset_top = 175; _shout.offset_bottom = 300; _shout.modulate.a = 0; _hud.add_child(_shout)
+
+## Which corner button is under this point? Returns its signal, or null.
+func icon_at(p: Vector2) -> Variant:
+	for k in icons:
+		if icons[k].button.get_global_rect().grow(8).has_point(p): return icons[k].action
+	return null
+
+func _fit_safe_area() -> void:  # keeps buttons clear of camera cut-outs
+	var gap := Vector4(22, 18, 22, 18)
+	if OS.has_feature("mobile"):
+		var win := Vector2(DisplayServer.window_get_size()); var safe := Rect2(DisplayServer.get_display_safe_area()); var k := get_viewport().get_visible_rect().size.x / win.x
+		gap.x = maxf(gap.x, safe.position.x * k + 8); gap.y = maxf(gap.y, safe.position.y * k + 8); gap.z = maxf(gap.z, (win.x - safe.end.x) * k + 8)
+	_bar.add_theme_constant_override("margin_left", int(gap.x)); _bar.add_theme_constant_override("margin_top", int(gap.y)); _bar.add_theme_constant_override("margin_right", int(gap.z))
+func margins() -> Vector2: return Vector2(_bar.get_theme_constant("margin_left"), _bar.get_theme_constant("margin_right"))
+
+## A steel plate that drops in from above on two chains.
+func _card(id: String) -> VBoxContainer:
+	var c := _screen(id, Color("14142a", 0.62)); var mid := _full(CenterContainer.new()); c.add_child(mid); _cards[id] = mid
+	var p := PanelContainer.new(); var sb := box(STEEL, 6, 5, 10); sb.content_margin_left = 44; sb.content_margin_right = 44; sb.content_margin_top = 24; sb.content_margin_bottom = 32
+	p.add_theme_stylebox_override("panel", sb); mid.add_child(p)
+	p.draw.connect(func():
+		_screws(p, 20, 6)
+		for x in [70.0, p.size.x - 70]:
+			for i in 40: p.draw_rect(Rect2(x - (7 if i % 2 else 4), -18 - i * 17, 14 if i % 2 else 8, 15), Color("9da3c0") if i % 2 else Color("7b81a3")))
+	var v := VBoxContainer.new(); v.custom_minimum_size.x = 430; v.add_theme_constant_override("separation", 15); p.add_child(v)
+	return v
+func _drop(id: String) -> void:
+	var mid: Control = _cards[id]; mid.position.y = -720; var t := create_tween(); t.tween_property(mid, "position:y", 0.0, 0.34).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if id == "won": _stamp = 0; t.tween_method(func(k): _stamp = k; _win_stars.queue_redraw(), 0.0, 1.0, 0.75)
+
+# ---- steel doors that shut and open between screens ----
+func _make_doors() -> void:
+	_blocker = _full(Control.new()); _blocker.mouse_filter = Control.MOUSE_FILTER_STOP; _blocker.visible = false; add_child(_blocker)
+	for side in 2:
+		var d := Control.new(); d.mouse_filter = Control.MOUSE_FILTER_IGNORE; _blocker.add_child(d); _doors.append(d)
+		d.draw.connect(func():
+			d.draw_rect(Rect2(Vector2.ZERO, d.size), Color("7d83a8")); var edge := d.size.x - 46 if side == 0 else 0.0
+			for i in 5:
+				for j in 4:
+					var q := Rect2(Vector2(i * d.size.x / 5 + 6, j * d.size.y / 4 + 6), Vector2(d.size.x / 5 - 12, d.size.y / 4 - 12)); d.draw_rect(q, Color("9298bb") if (i + j) % 2 else Color("8a90b4"))
+					for c in [Vector2(10, 10), Vector2(q.size.x - 18, 10), Vector2(10, q.size.y - 18), q.size - Vector2(18, 18)]: d.draw_rect(Rect2(q.position + c, Vector2(8, 8)), Color("5b6088"))
+			d.draw_rect(Rect2(edge, 0, 46, d.size.y), INK)
+			for i in range(0, int(d.size.y / 46) + 1, 2): d.draw_rect(Rect2(edge, i * 46, 46, 46), AMBER))
+func _place_doors(k: float) -> void:  # 0 = open, 1 = shut
+	var v := get_viewport().get_visible_rect().size; var half := Vector2(v.x / 2, v.y)
+	for i in 2: _doors[i].size = half
+	_doors[0].position = Vector2(-half.x * (1 - k), 0); _doors[1].position = Vector2(half.x + half.x * (1 - k), 0)
+## Shuts the doors, does the action behind them, then opens them again.
+func doors(action: Callable, delay := 0.0) -> void:
+	if busy: return
+	busy = true; _place_doors(0); _blocker.visible = true; var t := create_tween()
+	if delay: t.tween_interval(delay)
+	t.tween_method(_place_doors, 0.0, 1.0, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	await t.finished
+	doors_shut.emit(); action.call(); await get_tree().process_frame; await get_tree().process_frame
+	busy = false; t = create_tween(); t.tween_method(_place_doors, 1.0, 0.0, 0.32).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	t.tween_callback(func(): if not busy: _blocker.visible = false)
+
+func _add(v: Control, l: Label) -> Label:
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(l); return l
+
+func _make_pause() -> void:
+	var v := _card("paused")
+	v.add_child(pix("PAUSED", 9, RED)); _pause_info = _add(v, label("", 24))
+	v.add_child(button("Resume", resume_pressed.emit, true, Vector2(0, 80))); v.add_child(button("Restart level", restart_pressed.emit))
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 15); v.add_child(row)
+	for d in [["Levels", "levels"], ["Home", "home"]]:
+		var b := button(d[0], goto.emit.bind(d[1])); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row.add_child(b)
+	v.add_child(_sound_button())
+
+func _make_win() -> void:
+	var v := _card("won")
+	_win_title = pix("", 8, RED); v.add_child(_win_title); _win_stars = _star_row(func(): return _stars, 34, true); v.add_child(_win_stars); _win_info = _add(v, label("", 24))
+	_next = button("Next level", next_pressed.emit, true, Vector2(0, 80)); v.add_child(_next)
+	v.add_child(button("Play again", restart_pressed.emit)); v.add_child(button("Levels", goto.emit.bind("levels")))
+
+func show_screen(id: String) -> void:
+	for k in screens: screens[k].visible = k == id or (k == "hud" and id in ["play", "paused", "won"])
+	if _cards.has(id): _drop(id)
+
+func start_level(n: int, L: Level) -> void:
+	_level.text = "%d. %s" % [n + 1, L.title]; _pause_info.text = "Level %d: %s" % [n + 1, L.title]; _tip_text.text = L.tip
+	_tip.modulate.a = 1
+	if _tip_tween: _tip_tween.kill()
+	_tip_tween = create_tween(); _tip_tween.tween_interval(5); _tip_tween.tween_property(_tip, "modulate:a", 0.0, 0.4)
+
+func set_time(t: float) -> void: _time.text = "%.1f" % t
+
+func shout(text: String) -> void:
+	_shout.set_text(text); _shout.modulate.a = 1
+	if _shout_tween: _shout_tween.kill()
+	_shout_tween = create_tween(); _shout_tween.tween_interval(0.8); _shout_tween.tween_property(_shout, "modulate:a", 0.0, 0.3)
+
+func show_win(title: String, stars: int, info: String, last: bool) -> void:
+	_win_title.set_text(title); _stars = stars; _win_stars.queue_redraw(); _win_info.text = info; _next.text = "Back to levels" if last else "Next level"

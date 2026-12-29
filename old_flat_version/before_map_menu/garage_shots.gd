@@ -1,0 +1,17 @@
+extends SceneTree
+## Pictures of the garage, the speedometer and winning a car. Run with a folder for the pictures after --
+var g
+func _init() -> void: run()
+func shot(n: String) -> void:
+	for i in 4: await process_frame
+	await RenderingServer.frame_post_draw; root.get_texture().get_image().save_png(OS.get_cmdline_user_args()[0] + "/g_%s.png" % n)
+func run() -> void:
+	g = load("res://main.tscn").instantiate(); g.save_path = "user://garage_shots.json"; root.add_child(g); await create_timer(1.2).timeout
+	g.save.stars = {0: 3, 1: 3, 2: 2, 3: 3}; g.save.open = 5
+	await shot("home"); g.show_screen("garage"); await create_timer(0.3).timeout; await shot("buggy")
+	g.ui.car_shown.emit("classic"); await create_timer(0.4).timeout; await shot("classic")
+	g.ui.car_shown.emit("super"); await create_timer(0.4).timeout; await shot("locked")
+	g.equip("classic"); g.show_screen("levels"); await shot("levels")
+	g.save.stars.erase(13); g.save.car = "bus"; g.save.all_cars = true; g.start(13); g.save.all_cars = false; g.world._intro = 0
+	g.keys.gas = true; await create_timer(2.2).timeout; await shot("drive"); g.keys.gas = false
+	g.S.t = 9.0; g._win(); await create_timer(0.8).timeout; await shot("won"); quit()

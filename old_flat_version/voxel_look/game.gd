@@ -1,0 +1,184 @@
+extends Node
+## The game itself: input, winning and crashing, saving, and moving between screens.
+## vox.gd makes cubes, lab.gd is the home screen, world.gd draws the levels, ui.gd has the menus.
+
+var defs := Levels.all()
+var ui := UI.new()
+var sound := Sound.new()
+var lab := Lab.new()                      ## the 3D home screen
+var world := World.new()                  ## the 3D level
+var screen := "home"
+var n := 0
+var L: Level
+var S: Sim
+var cam := Vector2.ZERO
+var zoom := 1.0
+var shake := 0.0
+var dead_time := 0.0
+var clock := 0.0
+var leftover := 0.0
+var _last_thud := 0.0
+var bits: Array[Dictionary] = []
+var dust: Array[Dictionary] = []
+var keys := {gas = false, brake = false}
+var touches := {}                         ## finger number -> "gas" or "brake"
+var save := {open = 1, best = {}, stars = {}, mute = false}
+var save_path := "user://save.json"
+var _sun := DirectionalLight3D.new(); var _air := Environment.new()
+
+func _ready() -> void:
+	_air.background_mode = Environment.BG_COLOR; _air.background_color = Color("14142a"); _air.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; _air.ambient_light_color = Color("aab4e8"); _air.ambient_light_energy = 0.75; _air.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	var we := WorldEnvironment.new(); we.environment = _air; add_child(we)
+	_sun.rotation_degrees = Vector3(-52, -32, 0); _sun.light_energy = 1.0; _sun.light_color = Color("fff0dc"); _sun.shadow_enabled = true; _sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL; _sun.shadow_blur = 0.6; add_child(_sun)
+	add_child(world); add_child(lab)
+	lab.start_pressed.connect(func(): ui.doors(func(): start(_first_unbeaten()))); lab.levels_pressed.connect(func(): ui.doors(show_screen.bind("levels"), 0.22))
+	lab.sound_toggled.connect(func(): ui.sound_toggled.emit()); lab.clank.connect(sound.play); ui.doors_shut.connect(sound.play.bind("clank"))
+	add_child(sound); add_child(ui); load_save()
+	ui.level_picked.connect(func(i): ui.doors(start.bind(i)))
+	ui.resume_pressed.connect(show_screen.bind("play")); ui.restart_pressed.connect(restart); ui.pause_pressed.connect(pause)
+	ui.next_pressed.connect(func(): ui.doors(show_screen.bind("levels") if n == defs.size() - 1 else start.bind(n + 1))); ui.goto.connect(func(id): ui.doors(show_screen.bind(id)))
+	ui.sound_toggled.connect(func(): save.mute = not save.mute; _apply_mute(); store())
+	ui.unlock_pressed.connect(func(): save.open = defs.size(); store(); show_screen("levels"))
+	_apply_mute(); show_screen("home"); lab.enter(true)
+
+# ---- saving ----
+func load_save() -> void:
+	var d = JSON.parse_string(FileAccess.get_file_as_string(save_path)) if FileAccess.file_exists(save_path) else null
+	if not d is Dictionary: return
+	save.open = clampi(int(d.get("open", 1)), 1, defs.size()); save.mute = bool(d.get("mute", false))
+	for k in ["best", "stars"]:
+		if d.get(k) is Dictionary:
+			for i in d[k]: save[k][int(i)] = d[k][i]
+func store() -> void:
+	var f := FileAccess.open(save_path, FileAccess.WRITE)
+	if f: f.store_string(JSON.stringify(save))
+func _apply_mute() -> void: sound.muted = save.mute; ui.set_muted(save.mute); lab.set_muted(save.mute)
+func _first_unbeaten() -> int:
+	var i := 0
+	while i < save.open - 1 and save.stars.has(i): i += 1
+	return i
+
+# ---- moving between screens ----
+func show_screen(id: String) -> void:
+	screen = id; release()
+	if id == "levels": ui.fill_levels(defs, save.open, save.stars)
+	lab.visible = id in ["home", "levels"]; world.visible = not lab.visible
+	_sun.directional_shadow_max_distance = 40.0 if lab.visible else 125.0
+	if lab.visible: lab.enter(false)
+	else: world.cam.current = true
+	# each map has its own light
+	var look: Dictionary = {sky = ["14142a"], sun = "fff0dc", sun_power = 1.0, shade = "aab4e8", shade_power = 0.75} if lab.visible or L == null else Maps.LOOK[L.theme]
+	_air.background_color = Color(look.sky[0]); _air.ambient_light_color = Color(look.shade); _air.ambient_light_energy = look.shade_power; _sun.light_color = Color(look.sun); _sun.light_energy = look.sun_power
+	ui.show_screen(id)
+func start(i: int) -> void:
+	n = i; L = Level.new(defs[i]); world.load_level(L); ui.start_level(i, L); restart(); world.play_intro()
+func restart() -> void:
+	var held := touches.duplicate(); var k := keys.duplicate()
+	begin(); show_screen("play")
+	touches = held; keys = k
+func begin() -> void:
+	S = Sim.new(L); bits.clear(); dust.clear(); dead_time = 0; shake = 0; leftover = 0; cam = Vector2(S.x + 170, S.y - 80)
+func pause() -> void:
+	if screen == "play": show_screen("paused")
+func release() -> void: touches.clear(); keys.gas = false; keys.brake = false
+
+func _win() -> void:
+	var old: float = save.best.get(n, INF); var stars := 3 if S.t <= L.par * 1.35 else 2 if S.t <= L.par * 2 else 1
+	save.best[n] = minf(old, S.t); save.stars[n] = maxi(stars, int(save.stars.get(n, 0))); save.open = maxi(save.open, mini(defs.size(), n + 2)); store()
+	var info := "%.1fs, %s" % [S.t, "new best" if S.t < old else "best %.1fs" % old]
+	if S.flips: info += ".  Flips: %d" % S.flips
+	if stars < 3: info += "\nThree stars: %.1fs" % (L.par * 1.35)
+	var last := n == defs.size() - 1
+	ui.show_win("You beat it all!" if last else "Made it!", stars, info, last); sound.play("win"); show_screen("won")
+
+## A heavy landing: thump, dust from under the wheels, and a small jolt of the camera.
+func _thud(hit: float) -> void:
+	if clock - _last_thud < 0.18: return
+	_last_thud = clock; shake = maxf(shake, minf(hit / 32, 9)); sound.play("thud")
+	for i in 5 + int(minf(hit / 40, 8)):
+		var k := i % 2; dust.append({p = Vector2(S.px[k], S.py[k] + L.car.r * 0.8), v = Vector2(randf_range(-150, 150), -randf() * 70), life = 0.5, z = randf_range(-1.5, 1.6)})
+
+func _wreck() -> void:
+	dead_time = 0.001; shake = 16; sound.play("crash"); ui.shout(Maps.FALL_WORDS[L.theme] if S.dead == "fall" else ["Wrecked!", "Ouch!", "Crunch!"].pick_random())
+	for i in 34:
+		var is_wheel := i < 2; var c := L.car
+		bits.append({wheel = is_wheel, p = Vector2(S.px[i], S.py[i]) if is_wheel else Vector2(S.x + randf_range(-0.8, 0.8) * c.wb, S.y - randf() * c.h),
+			v = Vector2(S.mvx * 0.5 + randf_range(-260, 260), -120 - randf() * 430), a = S.a, w = randf_range(-8, 8), r = c.r * 0.7 if is_wheel else randf_range(4, 10), z = randf_range(-1.6, 1.4), c = Vox.TYRE if is_wheel else [Vox.CAR_COLORS[L.car_id], Vox.CAR_COLORS[L.car_id], Vox.STEEL, Vox.HUB].pick_random()})
+
+# ---- input: each half of the screen is a pedal, and several fingers work at once ----
+func _input(e: InputEvent) -> void:
+	if ui.busy: return
+	if screen == "home" and (e is InputEventScreenTouch or e is InputEventScreenDrag): lab.touch(e); return
+	if e is InputEventScreenTouch:
+		var view := get_viewport().get_visible_rect().size
+		var icon = ui.icon_at(e.position) if e.pressed and screen == "play" else null
+		if icon: icon.emit(); get_viewport().set_input_as_handled()
+		elif e.pressed and screen == "play" and e.position.y > view.y * 0.2: touches[e.index] = "gas" if e.position.x > view.x / 2 else "brake"
+		elif not e.pressed: touches.erase(e.index)
+	elif e is InputEventKey and not e.echo:
+		match e.keycode:
+			KEY_RIGHT, KEY_D: keys.gas = e.pressed and screen == "play"
+			KEY_LEFT, KEY_A: keys.brake = e.pressed and screen == "play"
+			KEY_ESCAPE, KEY_P: if e.pressed: _back_pressed(false)
+			KEY_R: if e.pressed and screen in ["play", "paused", "won"]: restart()
+			KEY_ENTER, KEY_SPACE:
+				if e.pressed: match screen:
+					"home": lab.use("start")
+					"paused": show_screen("play")
+					"won": ui.next_pressed.emit()
+func _back_pressed(can_quit: bool) -> void:
+	if ui.busy: return
+	match screen:
+		"play": pause()
+		"paused": show_screen("play")
+		"home": if can_quit: get_tree().quit()
+		_: ui.doors(show_screen.bind("home"))
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST: _back_pressed(true)
+	elif what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT] and is_node_ready(): pause()
+
+# ---- every frame ----
+func _process(delta: float) -> void:
+	delta = minf(delta, 0.05); clock += delta
+	var held := touches.values(); var gas: bool = keys.gas or "gas" in held; var brake: bool = keys.brake or "brake" in held
+	if screen == "play" and not ui.busy: _drive(delta, -1 if brake else 1 if gas else 0)
+	if screen == "play": ui.set_time(S.t)
+	sound.engine(screen == "play" and S.dead == "", Vector2(S.mvx, S.mvy).length() if S else 0.0, gas or brake, delta)
+	if lab.visible or L == null: return
+	var view := get_viewport().get_visible_rect().size
+	zoom = clampf(minf(view.y / 560, view.x / 680) * (0.92 if L.car_id == "bus" else 1.0), 0.5, 1.7)
+	world.pedals_to(gas, brake, delta, ui.margins()); world.sync(S, cam, zoom, shake, bits, dust, clock)
+
+func _drive(delta: float, gas: int) -> void:
+	leftover += delta
+	while leftover >= Sim.DT:
+		leftover -= Sim.DT
+		if S.dead != "" or S.win: continue
+		var before := S.flips; var fall := S.mvy
+		S.step(gas)
+		if fall - S.mvy > 70: _thud(fall - S.mvy)
+		if S.flips > before: ui.shout("Backflip!" if S.flip_dir < 0 else "Front flip!"); sound.play("flip")
+		if S.dead != "": _wreck()
+		elif S.win: _win(); return
+	if S.dead == "" and S.ground > 0 and gas and randf() < 0.5:
+		dust.append({p = Vector2(S.px[0], S.py[0] + L.car.r), v = Vector2(-gas * 60 - randf() * 60, -randf() * 50), life = 0.5, z = randf_range(-1.5, 1.5)})
+	for d in dust: d.p += d.v * delta; d.life -= delta
+	dust = dust.filter(func(d): return d.life > 0)
+	for b in bits:
+		var floor_y: float = _floor_at(b.p) - b.r
+		b.v.y += L.gravity * delta; b.p += b.v * delta; b.a += b.w * delta
+		if b.p.y > floor_y: b.p.y = floor_y; b.v *= Vector2(0.75, -0.45); b.w *= 0.6
+	shake = maxf(0, shake - delta * 34)
+	if dead_time > 0:
+		dead_time += delta
+		if dead_time > 1.35: restart(); return
+	var k := 1 - exp(-delta * 6)
+	cam.x += (S.x + 170 + S.mvx * 0.18 - cam.x) * k; cam.y += (minf(S.y, L.kill_y - 430) - 80 - cam.y) * k * 0.8
+
+func _floor_at(p: Vector2) -> float:
+	var best := 1e9
+	for s: Level.Seg in L.grid.get(floori(p.x / 150), []):
+		if s.x2 - s.x1 < 1 or p.x < s.x1 or p.x > s.x2: continue
+		var y := s.y1 + (s.y2 - s.y1) * (p.x - s.x1) / (s.x2 - s.x1)
+		if y > p.y - 25: best = minf(best, y)
+	return best

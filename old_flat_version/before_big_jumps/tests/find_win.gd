@@ -1,0 +1,85 @@
+extends SceneTree
+## Plays every stretch of a level by itself, from each checkpoint to the next, and prints the winning buttons.
+## If every stretch can be won from a standstill, the whole level can. Run again after changing a car or a level.
+## Run: godot --headless --path . --script res://tests/find_win.gd -- 3 buggy            (level, car)
+##      godot --headless --path . --script res://tests/find_win.gd -- 3 buggy 4,7        (only stretches 4 and 7)
+const KEY := {"G": 1, ".": 0, "B": -1}
+var L: Level
+func copy(S: Sim) -> Sim:
+	var C := Sim.new(L)
+	for k in ["t", "dead", "win", "ground", "power", "spin", "flips", "flip_dir", "x", "y", "a", "mvx", "mvy", "w"]: C.set(k, S.get(k))
+	for k in ["px", "py", "vx", "vy", "s", "wheel"]: C.set(k, S.get(k).duplicate())
+	return C
+## Holds one button for a quarter of a second. Returns 1 when the stretch is won, -1 after a crash.
+func hold(S: Sim, ch: String, goal: float) -> int:
+	for i in 60:
+		S.step(KEY[ch])
+		if S.dead: return -1
+		if S.x > goal: return 1
+	return 0
+## Tries one line, and steps back a little whenever it crashes. cruise = the speed this driver likes.
+func drive(stop: int, goal: float, cruise: float, limit: int) -> Array:
+	var stack: Array = []; var S0 := Sim.new(L, stop); var seen := {}
+	for ch in [".", "B", "G"]: stack.append([S0, "", ch])
+	while stack.size() and limit > 0:
+		var n: Array = stack.pop_back(); limit -= 1; var S := copy(n[0]); var r := hold(S, n[2], goal); var path: String = n[1] + n[2]
+		if r > 0: return [S.t, path]
+		if r < 0 or path.length() > 160: continue
+		var key := [roundi(S.x / 18), roundi(S.mvx / 45), roundi(S.y / 16), roundi(S.a * 4), roundi(S.w), roundi(S.t * 2)]
+		if seen.has(key): continue
+		seen[key] = true
+		for ch in (["B", ".", "G"] if S.mvx < cruise else ["B", "G", "."] if S.mvx < cruise + 130 else ["G", ".", "B"]): stack.append([S, path, ch])
+	return []
+func beam(stop: int, goal: float, width: int, wide: bool) -> Array:
+	var all: Array = [[Sim.new(L, stop), ""]]
+	for k in 130:
+		var next: Array = []
+		for b in all:
+			for ch in ["G", ".", "B"]:
+				var S := copy(b[0]); var r := hold(S, ch, goal)
+				if r > 0: return [S.t, b[1] + ch]
+				if r == 0: next.append([S, b[1] + ch])
+		next.sort_custom(func(p, q): return p[0].x + p[0].mvx * 0.15 > q[0].x + q[0].mvx * 0.15)
+		var seen := {}; all = []
+		for r in next:
+			var key = [roundi(r[0].x / 45), roundi(r[0].mvx / 90), roundi(r[0].y / 40)] if wide else roundi(r[0].x / 45); seen[key] = seen.get(key, 0) + 1
+			if seen[key] <= (2 if wide else 3): all.append(r)
+			if all.size() >= width: break
+		if all.is_empty(): break
+	return []
+## The way a person takes a ferry or a lift: wait, drive on, brake, ride along, drive off.
+func ride(stop: int, goal: float) -> Array:
+	var wait := Sim.new(L, stop)
+	for a in 24:
+		var on := copy(wait)
+		for b in 9:
+			if hold(on, "G", goal) != 0: break
+			if b < 1: continue
+			var brake := copy(on)
+			for c in 5:
+				var ride := copy(brake)
+				for d in 16:
+					var off := copy(ride); var r := 0; var e := 0
+					while r == 0 and e < 24: r = hold(off, "G", goal); e += 1
+					if r > 0: return [off.t, ".".repeat(a) + "G".repeat(b + 1) + "B".repeat(c) + ".".repeat(d) + "G".repeat(e)]
+					if hold(ride, ".", goal) != 0: break
+				if hold(brake, "B", goal) != 0: break
+		hold(wait, ".", goal)
+	return []
+func _init() -> void:
+	var a := OS.get_cmdline_user_args(); var n := int(a[0]) - 1; var id := a[1]; L = Level.new(Levels.all()[n], id); var bad := 0
+	for k in L.stops.size():
+		if a.size() > 2 and not str(k + 1) in a[2].split(","): continue
+		var goal := L.stops[k + 1].x if k < L.stops.size() - 1 else L.finish_x; var got: Array = []
+		for cruise in [9999.0, 470.0, 370.0, 270.0]:
+			got = drive(k, goal, cruise, 450)
+			if got: break
+		if not got and L.movers.any(func(m): return m.k == "platform" and m.x > L.stops[k].x and m.x < goal): got = ride(k, goal)
+		for cruise in ([] if got else [9999.0, 370.0, 270.0, 320.0, 420.0, 540.0, 220.0, 620.0]):
+			got = drive(k, goal, cruise, 1000)
+			if got: break
+		if not got: got = beam(k, goal, 24, false)
+		if not got: got = beam(k, goal, 90, true)
+		if got: print("%d %s %d WIN %.2f %s" % [n + 1, id, k + 1, got[0], got[1]])
+		else: print("%d %s %d NONE" % [n + 1, id, k + 1]); bad += 1
+	quit(1 if bad else 0)
