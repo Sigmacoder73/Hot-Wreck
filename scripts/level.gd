@@ -19,7 +19,12 @@ const CARS := {
 	"monster": {name = "Monster Truck", map = 3, about = "Huge wheels climb anything.", wb = 46.0, r = 31.0, rw = 22.0, h = 48.0, acc = 1050.0, vmax = 100 / KMH, tilt = 5.0},
 	"super": {name = "Super Car", map = 4, about = "The fastest of them all.", wb = 42.0, r = 14.5, rw = 16.0, h = 25.0, acc = 1150.0, vmax = 170 / KMH, tilt = 6.0},
 }
-static func kmh(id: String) -> int: return roundi(CARS[id].vmax * KMH)
+const UPGRADES := 3      ## how many speed upgrades a car can have ...
+const FASTER := 4        ## ... and how many km/h each one adds. After changing these, test every level again (see README)
+static func kmh(id: String, up := 0) -> int: return roundi(CARS[id].vmax * KMH) + up * FASTER
+## The car with its upgrades: a higher top speed, and it pulls away a little quicker too.
+static func tuned(id: String, up: int) -> Dictionary:
+	var c: Dictionary = CARS[id].duplicate(); var k := float(kmh(id, up)) / kmh(id); c.vmax *= k; c.acc *= k; return c
 
 class Seg:
 	var x1: float; var y1: float; var x2: float; var y2: float
@@ -63,9 +68,9 @@ var _bounce := 0.0
 var _trick := false
 var _ice_from := 0.0
 
-func _init(def: Dictionary, with_car := "buggy") -> void:
+func _init(def: Dictionary, with_car := "buggy", up := 0) -> void:
 	title = def.name; tip = def.tip; theme = def.theme; par = par_of(def, with_car)
-	car_id = with_car; car = CARS[car_id]; gravity = def.get("g", GRAVITY)
+	car_id = with_car; car = tuned(car_id, up); gravity = def.get("g", GRAVITY)
 	_line.append(Vector2(_x, _y))
 	_seg(_x, _y - 700, _x, _y)
 	flat(170); stops.append(Vector2(_x, _y))

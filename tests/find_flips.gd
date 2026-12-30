@@ -10,7 +10,7 @@ func copy(S: Sim) -> Sim:
 func _init() -> void:
 	var defs := Levels.all(); var a := OS.get_cmdline_user_args(); var bad := 0; var worst := 99.0; var pads := 0; var id := a[0]; var known := {}
 	for n in (range(defs.size()) if a.size() < 2 else [int(a[1]) - 1]):
-		var L := Level.new(defs[n], id); var least := 99.0
+		var L := Level.new(defs[n], id.get_slice("+", 0), int(id.get_slice("+", 1)) if "+" in id else 0); var least := 99.0
 		for k in L.stops.size():
 			var end := L.stops[k + 1].x if k < L.stops.size() - 1 else L.finish_x; var mine := L.tricks.filter(func(p): return p.x > L.stops[k].x and p.x < end)
 			if mine.is_empty(): continue

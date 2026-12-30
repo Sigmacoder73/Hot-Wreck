@@ -60,6 +60,17 @@ func crates() -> void:
 	s.spin = TAU * 2; s.ground = 0.07; s.step(0); check("a double flip counts as two", s.flips == 2)
 	for i in [3, 4, 6]: s.flips = 0; s.spin = TAU * i; s.ground = 0.07; s.w = 0; s.step(0); check("%d turns count as %s" % [i, g.flip_name(i, 1)], s.flips == i)
 	s.flips = 0; s.spin = TAU * 3; s.ground = 0.07; s.w = 14; s.step(0); check("landing while it spins too fast does not count", s.flips == 0)
+	# coins and upgrades
+	g.start(0); g.save.coins = 0; g._pad = 0; g._pay_flip(1, true); check("a flip pays 10 coins", g.save.coins == 10); g._pay_flip(1, true); check("the same pad does not pay twice", g.save.coins == 10)
+	g._pay_flip(3, true); check("a triple there pays the difference", g.save.coins == 50); g.to_stop(); g._pay_flip(3, true); check("going back to the flag does not help", g.save.coins == 50); g._pad = 1; g._pay_flip(4, true); check("another pad pays again, and a quadruple pays 100", g.save.coins == 150 and g._earned == 150)
+	g.save.stars.erase(0); g._win(); check("the first win pays double", g.save.coins == 170); g.start(0); g._win(); check("the next win pays the normal coins", g.save.coins == 180); await wait(0.5)
+	g.save.crates = 3; g.show_screen("maps"); g.show_screen("crate"); g.save.skins = ["blaze"]; var purse: int = g.save.coins; g.open_crate(0.2); check("every crate has coins", g.save.coins - purse >= 50 and g.save.coins - purse <= 150); await wait(2.4)
+	g.show_screen("maps"); g.show_screen("crate"); await wait(0.3); purse = g.save.coins; g.open_crate(0.05); check("a skin you already have gives extra coins", g.save.coins - purse >= 200); await wait(2.4)
+	g.show_screen("maps"); g.show_screen("garage"); g.shown_car = "buggy"; g.save.coins = 360; g.save.upgrades = {}; g._fill_garage(); await wait(0.5)
+	await tap(g.ui._faster); check("an upgrade costs 100 coins and adds 4 km/h", g.save.coins == 260 and g.save.upgrades == {"buggy": 1} and "114" in g.ui._car_speed.text); await tap(g.ui._faster); check("the second one costs 250", g.save.coins == 10 and g.ups("buggy") == 2)
+	check("too few coins: the button is off", g.ui._faster.disabled); g.upgrade("buggy"); check("and nothing is bought", g.save.coins == 10 and g.ups("buggy") == 2); g.save.coins = 9999; g.upgrade("buggy"); g.upgrade("buggy"); check("three upgrades is the most", g.ups("buggy") == 3 and g.save.coins == 9499)
+	g.save.cars.erase("super"); g.save.all_cars = false; g.upgrade("super"); check("no upgrades for a car you do not have", g.ups("super") == 0); g.save.car = "buggy"; g.start(0); check("the upgraded car is faster in the level", is_equal_approx(g.L.car.vmax * Level.KMH, 122.0))
+	g.save.upgrades.buggy = 3; g.store(); g.save.upgrades = {}; g.save.coins = 0; g.load_save(); check("coins and upgrades are saved", g.save.coins == 9499 and g.ups("buggy") == 3); g.save.upgrades = {}; g.save.coins = 0; g.save.car = "sedan"
 	# petrol
 	g.start(0); check("you start with a full tank", g.fuel.left == 100.0); g.fuel.left = 30.0; g._flag_fuel = null; skip(g.L.cans[0].x - 90); g.keys.gas = true
 	for i in 120:
@@ -217,6 +228,7 @@ func run() -> void:
 	check("it keeps earned cars and paint, not the ones from the testing button", g.owns("sedan") and g.owns("classic") and not g.owns("super") and g.save.car == "buggy" and g.save.paint.has("buggy"))
 	f = FileAccess.open(g.save_path, FileAccess.WRITE); f.store_string(JSON.stringify({levels = 5, open = 1, best = {"2": 100.0, "4": 300.0, "5": 25.0}, stars = {"0": 3, "1": 2, "2": 1, "3": 2, "4": 3, "5": 2}, cars = ["sedan"], car = "sedan", crates = 2})); f.close(); g.save.stars = {}; g.save.best = {}; g.load_save()
 	check("a save with 5 levels a map moves to 8: stars, times, cars and crates stay", g.save.best == {3: 100.0, 7: 300.0, 8: 25.0} and g.save.stars[7] == 3 and g.save.stars[2] == 1 and g.map_done(0) and g.map_open(1) and g.is_open(9) and not g.is_open(10) and g.save.cars == ["sedan"] and g.save.crates == 2)
+	check("levels finished before there were coins still pay (%d)" % g.save.coins, g.save.coins > 0)
 	check("but it plays the tutorial once", not g.save.tutorial); g.store(); g.load_save(); check("and moves only once", g.save.best == {3: 100.0, 7: 300.0, 8: 25.0})
 	# nothing may float: no gap of any level may have a tree or a sign standing in it
 	var bad := 0

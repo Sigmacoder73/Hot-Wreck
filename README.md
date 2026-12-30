@@ -11,6 +11,7 @@ A 3D cartoon stunt driving game. Jump the gaps, dodge the hammers, and try to la
 - A short tutorial that teaches the pedals, petrol and flips
 - **7 cars** to earn, each with its own speed and feel
 - **3 skins** to find in prize crates: Blaze, Frozen and Galaxy
+- **Coins** for flips, wins and crates, and speed upgrades to spend them on
 - A petrol tank to keep filled
 - Low gravity, big jumps and plenty of crashes
 
@@ -64,6 +65,23 @@ Finish all eight levels of a map to open the next one. They get longer as you go
 | Monster Truck | 100 km/h | Finish Lava Falls, or a crate |
 | Super Car | 170 km/h | Finish the Cruise Ship |
 
+## Coins and upgrades
+
+You earn coins for flips, for finishing levels and from crates:
+
+| What | Coins |
+|---|---|
+| Single, double, triple, quadruple flip | 10, 25, 50, 100 |
+| Five flips in one jump, six or more | 150, 250 |
+| Finishing a level | 10 for the shortest up to 100 for the longest, double the first time |
+| A crate | 50 to 150, and 150 extra if you already have the prize |
+
+A gold pad pays once in a run, so going back to the flag to flip again does not pay twice. A bigger flip there pays the difference.
+
+Spend them in the garage. Every car can have three speed upgrades of 4 km/h each. They cost 100, 250 and 500 coins.
+
+The prices and rewards are in `scripts/prizes.gd`. The size of an upgrade is `FASTER` in `scripts/level.gd`: test every level again after changing that one.
+
 ## Petrol
 
 The meter next to the speedometer shows how much petrol is left. Pressing gas uses it up. Drive into the red cans to fill up, and look out for the ones high above the gold pads.
@@ -91,7 +109,7 @@ Levels 1 and 2 give 2 crates in total. The other levels give one every time.
 | Frozen skin | 10% |
 | Galaxy skin | 5% |
 
-A skin goes on any car you own. If you already have what comes out, that crate gives nothing new.
+A skin goes on any car you own. If you already have what comes out, you get extra coins instead.
 
 ## Run it on your computer
 
@@ -125,6 +143,8 @@ To check that every level can still be won:
 ```
 godot --headless --path . --script res://tests/test_levels.gd
 ```
+
+Add `-- +3` at the end to test cars with all three speed upgrades.
 
 To check that the two flips can be done on every level, with one car:
 

@@ -23,7 +23,7 @@ var dust: Array[Dictionary] = []
 var keys := {gas = false, brake = false}
 var touches := {}                         ## finger number -> "gas" or "brake"
 const LEVELS_VERSION := 6                  ## goes up when the levels change so much that old times mean nothing
-var save := {levels = LEVELS_VERSION, open = 1, best = {}, stars = {}, mute = false, car = "buggy", all_cars = false, loved = [], paint = {}, cars = [], skins = [], skin = {}, crates = 0, early = 0, tutorial = false}
+var save := {levels = LEVELS_VERSION, open = 1, best = {}, stars = {}, mute = false, car = "buggy", all_cars = false, loved = [], paint = {}, cars = [], skins = [], skin = {}, crates = 0, early = 0, tutorial = false, coins = 0, upgrades = {}}
 var coach: Coach   ## only there during the tutorial
 const OLD_WIN := {"sedan": 1, "classic": 3, "bike": 5, "bus": 7, "monster": 10, "super": 13}   ## before crates, beating these levels gave a car (counted from 0)
 var map := 0                              ## the map picked on the PICK A MAP screen
@@ -43,7 +43,7 @@ func _ready() -> void:
 	ui.garage_left.connect(func(): ui.doors(show_screen.bind(_garage_back)))
 	ui.car_shown.connect(func(id): shown_car = id; sound.play("click"); _fill_garage()); ui.car_loved.connect(love)
 	ui.car_equipped.connect(func(id): if owns(id): equip(id); ui.doors(show_screen.bind("levels"), 0.15))
-	ui.skin_picked.connect(wear); ui.crate_pressed.connect(func(): open_crate()); ui.prize_pressed.connect(_use_prize); lab.crate_tapped.connect(func(): open_crate()); lab.crate_burst.connect(_show_prize); ui.crate_left.connect(func(): ui.doors(show_screen.bind(_crate_back)))
+	ui.upgrade_pressed.connect(upgrade); ui.skin_picked.connect(wear); ui.crate_pressed.connect(func(): open_crate()); ui.prize_pressed.connect(_use_prize); lab.crate_tapped.connect(func(): open_crate()); lab.crate_burst.connect(_show_prize); ui.crate_left.connect(func(): ui.doors(show_screen.bind(_crate_back)))
 	ui.car_painted.connect(paint); ui.full_screen_pressed.connect(Screen.toggle); var look := Timer.new(); look.wait_time = 0.4; look.autostart = true; look.timeout.connect(func(): ui.set_full_screen(Screen.mode())); add_child(look)   # full screen can also end by itself, with Esc or a swipe
 	lab.sound_toggled.connect(func(): ui.sound_toggled.emit()); lab.clank.connect(sound.play); ui.doors_shut.connect(sound.play.bind("clank"))
 	add_child(sound); add_child(ui); load_save()
@@ -51,7 +51,7 @@ func _ready() -> void:
 	ui.resume_pressed.connect(show_screen.bind("play")); ui.restart_pressed.connect(restart); ui.back_pressed.connect(go_back); ui.pause_pressed.connect(pause)
 	ui.next_pressed.connect(func(): ui.doors(show_screen.bind("maps") if _map_end() else start.bind(n + 1))); ui.goto.connect(func(id): ui.doors(show_screen.bind(id)))
 	ui.sound_toggled.connect(func(): save.mute = not save.mute; _apply_mute(); store())
-	ui.unlock_pressed.connect(func(): save.open = defs.size(); save.all_cars = true; save.skins = Prizes.SKINS.keys(); store(); show_screen("levels"))
+	ui.unlock_pressed.connect(func(): save.open = defs.size(); save.all_cars = true; save.skins = Prizes.SKINS.keys(); save.coins = maxi(save.coins, 5000); store(); show_screen("levels"))
 	lab.repaint(); _apply_mute(); show_screen("home"); lab.enter(true)
 
 # ---- saving ----
@@ -86,6 +86,12 @@ func load_save() -> void:
 		for m in Maps.NAMES.size(): if place.all(func(i): return save.stars.has(m * 8 + i)): for i in [2, 4, 6]: save.stars[m * 8 + i] = 1
 		if version > 3 and save.open >= 20: save.open = defs.size()
 	if version < 4: for m in Maps.NAMES.size(): if map_done(m) and not owns(map_car(m)): save.cars.append(map_car(m))
+	save.upgrades = {}
+	if d.get("upgrades") is Dictionary: for id in d.upgrades: if Level.CARS.has(id): save.upgrades[id] = clampi(int(d.upgrades[id]), 0, Level.UPGRADES)
+	if d.has("coins"): save.coins = maxi(0, int(d.coins))
+	else:   # from before coins: you still get paid for every level you finished
+		save.coins = 0
+		for i: int in save.stars: save.coins += Prizes.win_coins(place_of(i), true)
 	save.levels = LEVELS_VERSION; save.car = str(d.get("car", "buggy"))
 	save.loved = d.loved.filter(func(id): return Level.CARS.has(id)) if d.get("loved") is Array else []
 	save.paint = {}; Toon.paints.clear()
@@ -103,6 +109,8 @@ func _apply_mute() -> void: sound.muted = save.mute; ui.set_muted(save.mute); la
 ## In an open map the first level is open, and each win opens the next one. (open = all of them means the testing button was used.)
 func is_open(i: int) -> bool: return save.open >= defs.size() or (map_open(defs[i].theme) and (i == 0 or defs[i].theme != defs[i - 1].theme or save.stars.has(i) or save.stars.has(i - 1)))
 func levels_of(m: int) -> Array: return range(defs.size()).filter(func(i): return defs[i].theme == m)
+## Is this the first level of its map (0), the second (1) ...?
+func place_of(i: int) -> int: return levels_of(defs[i].theme).find(i)
 func map_done(m: int) -> bool: return levels_of(m).all(func(i): return save.stars.has(i))
 ## A map opens when the one before it is finished. A map you already played stays open.
 func map_open(m: int) -> bool: return save.open >= defs.size() or m == 0 or map_done(m - 1) or levels_of(m).any(func(i): return save.stars.has(i))
@@ -133,12 +141,18 @@ func owns(id: String) -> bool: return Level.CARS[id].map == 0 or save.get("all_c
 func equip(id: String) -> void:
 	if not owns(id): return
 	save.car = id; store(); sound.play("clank"); lab.poke(); _fill_garage()
+## Buys one more speed upgrade for a car.
+func upgrade(id: String) -> void:
+	var have := ups(id)
+	if not owns(id) or have >= Level.UPGRADES or save.coins < Prizes.PRICES[have]: return
+	save.coins -= Prizes.PRICES[have]; save.upgrades[id] = have + 1; store(); sound.play("big"); lab.poke(); _fill_garage()
+func ups(id: String) -> int: return save.upgrades.get(id, 0)
 func _fill_garage() -> void:
 	if lab.car_id != shown_car or not owns(shown_car): lab.show_car(shown_car, owns(shown_car))
-	ui.fill_garage(owns, save.get("car", "buggy"), shown_car, save.loved, save.skins)
+	ui.fill_garage(owns, save.get("car", "buggy"), shown_car, save.loved, save.skins, ups, save.coins)
 
 # ---- crates ----
-var _crate_back := "maps"; var _got := ""; var _got_new := false; var _opening := false
+var _crate_back := "maps"; var _got := ""; var _got_new := false; var _got_coins := 0; var _opening := false
 ## Takes one crate and decides what is in it. It is saved at once, so closing the game half way loses nothing.
 func open_crate(luck := randf()) -> void:
 	if screen != "crate" or _opening or not lab.has_crate() or save.crates < 1: return
@@ -149,13 +163,14 @@ func open_crate(luck := randf()) -> void:
 		if _got: save.cars.append(_got)
 	elif _got in save.skins: _got_new = false
 	else: save.skins.append(_got)
+	_got_coins = Prizes.crate_coins(_got_new); save.coins += _got_coins   # coins are in every crate
 	store(); ui.fill_crate(save.crates + 1, true); lab.open_crate()
 func _show_prize() -> void:
 	_opening = false; sound.play("crash"); sound.play("win" if _got_new else "clank"); var skin := Prizes.SKINS.has(_got); var mine: String = save.get("car", "buggy")
 	if skin: lab.show_car(mine, true, _got)
 	elif _got: lab.show_car(_got, true)
 	else: lab.show_car(mine, true)
-	ui.show_prize(_got, _got_new, mine, save.crates)
+	ui.show_prize(_got, _got_new, mine, save.crates, _got_coins); ui.set_coins(save.coins)
 func _use_prize() -> void:
 	if Prizes.SKINS.has(_got): wear(save.get("car", "buggy"), _got)
 	elif _got: equip(_got)
@@ -167,7 +182,7 @@ func show_screen(id: String) -> void:
 	if not id in ["play", "paused", "ready"]: coach = null
 	if id == "garage": _garage_back = "maps" if screen == "maps" else "levels"; shown_car = _prize if screen == "won" and _prize else save.get("car", "buggy")
 	if id == "crate": if screen != "crate": _crate_back = "won" if screen == "won" else "maps"   # the next crate goes back to the same place
-	screen = id; release(); lab.garage = id in ["garage", "crate"]
+	screen = id; release(); ui.set_coins(save.coins); lab.garage = id in ["garage", "crate"]
 	if id == "maps": ui.fill_maps(defs, save.stars, map_open, save.crates)
 	if id == "levels": ui.fill_levels(defs, map, is_open, save.stars, save.car, save.early < Prizes.EARLY_CRATES)
 	if id == "won": ui.set_won_prizes(save.crates, Level.CARS[_prize].name if _prize else "")
@@ -197,12 +212,19 @@ func start_tutorial() -> void:
 func _tutorial_done() -> void:
 	save.tutorial = true; store(); ui.set_coach("", ""); sound.play("win"); show_screen("ready")
 func start(i: int) -> void:
-	coach = null; n = i; map = defs[i].theme; L = Level.new(defs[i], save.get("car", "buggy")); world.load_level(L); ui.start_level(i, L); restart(); world.play_intro()
+	coach = null; n = i; map = defs[i].theme; L = Level.new(defs[i], save.car, ups(save.car)); world.load_level(L); ui.start_level(i, L); restart(); world.play_intro()
 ## From the very start of the level.
 func restart() -> void:
-	_flag_fuel = null; stop = 0; run_time = 0; crashes = 0; flips = 0; big = 0; clean = true
+	_flag_fuel = null; stop = 0; run_time = 0; crashes = 0; flips = 0; big = 0; clean = true; _paid = {}; _earned = 0
 	if coach: coach = Coach.new()
 	to_stop()
+var _paid := {}; var _earned := 0; var _pad := -1   ## what each gold pad has paid in this run, all coins of this run, and the pad you are flying from
+## Coins for a flip. A pad pays only once in a run, so going back to the flag over and over does not make you rich. A bigger flip on the same pad pays the difference.
+func _pay_flip(turns: int, from_pad: bool) -> void:
+	if coach: return
+	var spot := _pad if from_pad else -1 - stop; var pay: int = Prizes.flip_coins(turns) - _paid.get(spot, 0)
+	if pay <= 0: return
+	_paid[spot] = Prizes.flip_coins(turns); _earned += pay; save.coins += pay; store(); ui.set_coins(save.coins, pay)
 ## The corner button. On the last level of a map, going back to a flag costs the crate. At the start line it simply begins again.
 func go_back() -> void:
 	if stop == 0: restart(); return
@@ -223,7 +245,7 @@ func release() -> void: touches.clear(); keys.gas = false; keys.brake = false
 var _prize := ""  ## the car you just won
 func _win() -> void:
 	if coach: _tutorial_done(); return
-	_prize = ""; var had := map_done(map)
+	_prize = ""; var had := map_done(map); var pay := Prizes.win_coins(place_of(n), not save.stars.has(n)); save.coins += pay; _earned += pay
 	var old: float = save.best.get(n, INF); var crate_time := Prizes.limit(L.par); var stars := 3 if run_time <= crate_time else 2 if run_time <= L.par * 2 else 1
 	save.best[n] = minf(old, run_time); save.stars[n] = maxi(stars, int(save.stars.get(n, 0)))
 	if map_done(map) and not had:  # a whole map finished: its car, or another one if a crate already gave you that
@@ -239,7 +261,7 @@ func _win() -> void:
 	elif not room: info += "\nYou have both crates from levels 1 and 2."
 	else: info += "\nFor a crate: under %s, %s%d flips (you did %d)" % [UI.clock(crate_time), "no crashes, " if strict else "", Prizes.FLIPS, flips]
 	var last := _map_end()
-	ui.show_win("You beat it all!" if last and save.stars.size() == defs.size() else "Map complete!" if last else "Made it!", stars, info, last); sound.play("win"); show_screen("won")
+	ui.show_win("You beat it all!" if last and save.stars.size() == defs.size() else "Map complete!" if last else "Made it!", stars, info, last, _earned); sound.play("win"); show_screen("won")
 
 ## What a trick is called when it lands.
 static func flip_name(count: int, dir: float) -> String:
@@ -317,7 +339,7 @@ func _process(delta: float) -> void:
 	if screen == "play":
 		if coach: coach.watch(self, delta, brake); ui.set_coach(coach.text, coach.point)
 		ui.set_fuel(fuel.left); ui.set_time(run_time, S.x); _show_challenge(); var now := 0.0 if S.dead else Vector2(S.mvx, S.mvy).length() if S.ground > 0 else absf(S.mvx)
-		_speed = lerpf(_speed, now * Level.KMH, 1 - exp(-delta * 14)); ui.set_speed(_speed, Level.kmh(L.car_id))
+		_speed = lerpf(_speed, now * Level.KMH, 1 - exp(-delta * 14)); ui.set_speed(_speed, Level.kmh(L.car_id, ups(L.car_id) if not coach else 0))
 	sound.engine(screen == "play" and S.dead == "", Vector2(S.mvx, S.mvy).length() if S else 0.0, (gas and fuel != null and fuel.left > 0) or brake, delta)
 	if lab.visible or L == null: return
 	# each map has its own light, and on long levels it gets dark on the way
@@ -352,10 +374,13 @@ func _drive(delta: float, gas: int) -> void:
 			_empty += Sim.DT
 			if S.dead == "" and not S.win and ((S.ground > 0 and absf(S.mvx) < 15 and _empty > 0.7) or _empty > 5): _run_dry(); return
 		else: _empty = 0
-		if S.trick and not was and flips < Prizes.FLIPS: ui.shout("Hold gas!")
+		if S.trick and not was:
+			_pad = 0
+			for i in L.tricks.size(): if absf(L.tricks[i].x - S.x) < absf(L.tricks[_pad].x - S.x): _pad = i
+			if flips < Prizes.FLIPS: ui.shout("Hold gas!")
 		if S.trick and gas and turned < 3.6 and absf(S.spin) >= 3.6 and flips < Prizes.FLIPS: ui.shout("Let go!")
 		if fall - S.mvy > 70: _thud(fall - S.mvy)
-		if S.flips > before: flips += S.flips - before; big = maxi(big, S.flips - before); ui.shout(flip_name(S.flips - before, S.flip_dir) + "!"); sound.play("big" if S.flips - before > 2 else "flip")
+		if S.flips > before: flips += S.flips - before; big = maxi(big, S.flips - before); ui.shout(flip_name(S.flips - before, S.flip_dir) + "!"); sound.play("big" if S.flips - before > 2 else "flip"); _pay_flip(S.flips - before, was)
 		elif S.wild and S.dead == "": ui.shout("Too fast!")
 		elif S.trick and S.turns() > maxi(count, 1): ui.shout("x%d" % S.turns())   # counts along while you keep spinning
 		if S.bounced and S.t - _last_boing > 0.2: _last_boing = S.t; sound.play("boing"); shake = maxf(shake, 3)

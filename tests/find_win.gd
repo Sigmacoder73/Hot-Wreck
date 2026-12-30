@@ -3,6 +3,7 @@ extends SceneTree
 ## If every stretch can be won from a standstill, the whole level can. Run again after changing a car or a level.
 ## Run: godot --headless --path . --script res://tests/find_win.gd -- 3 buggy            (level, car)
 ##      godot --headless --path . --script res://tests/find_win.gd -- 3 buggy 4,7        (only stretches 4 and 7)
+##      buggy+3 is the Buggy with 3 speed upgrades
 ##      add  free  at the end to allow driving past the petrol cans
 var can := Vector2(INF, 0)   ## the can in this stretch
 const KEY := {"G": 1, ".": 0, "B": -1}
@@ -79,7 +80,7 @@ func ride(stop: int, goal: float) -> Array:
 		hold(wait, ".", goal)
 	return []
 func _init() -> void:
-	var a := OS.get_cmdline_user_args(); var n := int(a[0]) - 1; var id := a[1]; L = Level.new(Levels.all()[n], id); var bad := 0
+	var a := OS.get_cmdline_user_args(); var n := int(a[0]) - 1; var id := a[1]; L = Level.new(Levels.all()[n], id.get_slice("+", 0), int(id.get_slice("+", 1)) if "+" in id else 0); var bad := 0
 	for k in L.stops.size():
 		if a.size() > 2 and not str(k + 1) in a[2].split(","): continue
 		var goal := L.stops[k + 1].x if k < L.stops.size() - 1 else L.finish_x; var got: Array = []
