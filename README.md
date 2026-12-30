@@ -7,7 +7,8 @@ A 3D cartoon stunt driving game. Jump the gaps, dodge the hammers, and try to la
 ![The Hot Wreck main screen](docs/home.jpg)
 
 - **4 maps:** Earth, Snow, Lava Falls and a Cruise Ship
-- **20 levels** with checkpoints, from 30 seconds to over 5 minutes long
+- **32 levels** with checkpoints, from 30 seconds to over 5 minutes long
+- A short tutorial that teaches the pedals, petrol and flips
 - **7 cars** to earn, each with its own speed and feel
 - **3 skins** to find in prize crates: Blaze, Frozen and Galaxy
 - A petrol tank to keep filled
@@ -16,6 +17,8 @@ A 3D cartoon stunt driving game. Jump the gaps, dodge the hammers, and try to la
 ![The buggy flying over a pool on the cruise ship](docs/jump.jpg)
 
 ## How to play
+
+The first time you press PLAY, a short tutorial shows you everything. You can play it again from the map screen.
 
 There are only two pedals. Get to the end of the level without wrecking your car.
 
@@ -35,17 +38,17 @@ There are only two pedals. Get to the end of the level without wrecking your car
 
 ## The maps
 
-Finish all five levels of a map to open the next one.
+Finish all eight levels of a map to open the next one. They get longer as you go: 0:30, 1:00, 1:30, 2:00, 2:30, 3:00, 3:30 and then 5 to 6 minutes.
 
 | Earth | Snow |
 |---|---|
 | ![Earth](docs/earth.jpg) | ![Snow](docs/snow.jpg) |
-| Warm Up, First Gear, Mind the Gap, Washboard, The Big Dipper | First Frost, Seesaw, Crumble Bridge, Moon Buggy, Black Ice |
+| Warm Up, First Gear, Hop Along, Mind the Gap, Rooftops, Washboard, Rough Road, The Big Dipper | First Frost, Seesaw, Cold Start, Crumble Bridge, Frozen Steps, Moon Buggy, Avalanche, Black Ice |
 
 | Lava Falls | Cruise Ship |
 |---|---|
 | ![Lava Falls](docs/lava.jpg) | ![Cruise Ship](docs/ship.jpg) |
-| Small Spark, Hot Rocks, Hammer Time, Launch Pad, Crush Hour | All Aboard, Pool Party, School Run, Monster Stairs, Total Wreck |
+| Small Spark, Hot Rocks, Steam Jump, Hammer Time, Fire Walk, Launch Pad, Pressure Cooker, Crush Hour | All Aboard, Pool Party, Sun Deck, School Run, Belly Flop, Monster Stairs, Rough Seas, Total Wreck |
 
 ## The cars
 

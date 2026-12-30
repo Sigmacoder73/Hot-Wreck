@@ -5,7 +5,7 @@ func _init() -> void: run()
 func shot(n: String, t := 0.4) -> void:
 	await create_timer(t).timeout; await RenderingServer.frame_post_draw; root.get_texture().get_image().save_png(OS.get_cmdline_user_args()[0] + "/p_%s.png" % n)
 func run() -> void:
-	g = load("res://main.tscn").instantiate(); g.save_path = "user://prize_shots.json"; root.add_child(g); await create_timer(2.5).timeout
+	g = load("res://main.tscn").instantiate(); g.save_path = "user://prize_shots.json"; root.add_child(g); g.save.tutorial = true; await create_timer(2.5).timeout
 	g.save.stars = {0: 3, 1: 3, 2: 2, 3: 3}; g.save.cars = ["sedan", "bike", "super"]; g.save.skins = ["blaze"]; g.save.crates = 2
 	g.show_screen("maps"); await shot("maps"); g.map = 0; g.show_screen("levels"); await shot("levels")
 	g.show_screen("maps"); g.show_screen("crate"); await shot("crate"); g.open_crate(0.27); await shot("shake", 0.8); await shot("burst", 0.5); await shot("prize", 1.2)

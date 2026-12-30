@@ -4,7 +4,7 @@ extends CanvasLayer
 ## The home screen itself is 3D, see lab.gd.
 const INK := Color("22182b"); const PAPER := Color("fbfbff"); const RED := Color("f0432f"); const AMBER := Color("ffd23f"); const STEEL := Color("d5daf0")
 
-signal doors_shut; signal level_picked(i: int); signal resume_pressed; signal restart_pressed; signal back_pressed
+signal doors_shut; signal tutorial_pressed; signal level_picked(i: int); signal resume_pressed; signal restart_pressed; signal back_pressed
 signal pause_pressed; signal next_pressed; signal goto(screen: String); signal sound_toggled; signal unlock_pressed; signal car_shown(id: String); signal car_equipped(id: String); signal garage_left; signal map_picked(map: int); signal car_loved(id: String); signal car_painted(id: String, color: Color, done: bool); signal full_screen_pressed; signal skin_picked(id: String, skin: String); signal crate_pressed; signal crate_left; signal prize_pressed
 
 var bold := FontVariation.new()
@@ -21,7 +21,7 @@ var _tip_tween: Tween; var _shout_tween: Tween
 
 func _ready() -> void:
 	bold.base_font = ThemeDB.fallback_font; bold.variation_embolden = 0.7
-	_make_home(); _make_maps(); _make_garage(); _make_levels(); _make_crate(); _make_hud(); _make_pause(); _make_win(); _make_empty(); _make_help(); _make_doors()
+	_make_home(); _make_maps(); _make_garage(); _make_levels(); _make_crate(); _make_hud(); _make_pause(); _make_win(); _make_empty(); _make_ready(); _make_help(); _make_doors()
 	get_viewport().size_changed.connect(_fit_safe_area); _fit_safe_area()
 
 ## Bubbly headline lettering, the same letters as the 3D signs. cell is the size of one letter step.
@@ -123,7 +123,7 @@ func _picture(map: int, corner: float) -> TextureRect:
 var _maps: GridContainer; var _crates_button: Button
 func goto_crate() -> void: goto.emit("crate")
 func _make_maps() -> void:
-	var col := _page(_screen("maps", Color("3d438a")), 70); _crates_button = button("", goto_crate); _crates_button.add_theme_stylebox_override("normal", box(AMBER, 20, 4, 7)); _head(col, "PICK A MAP", [_crates_button, button("Back", goto.emit.bind("home"))])
+	var col := _page(_screen("maps", Color("3d438a")), 70); _crates_button = button("", goto_crate); _crates_button.add_theme_stylebox_override("normal", box(AMBER, 20, 4, 7)); _head(col, "PICK A MAP", [_crates_button, button("Tutorial", tutorial_pressed.emit), button("Back", goto.emit.bind("home"))])
 	_maps = GridContainer.new(); _maps.columns = 2; _maps.size_flags_vertical = Control.SIZE_EXPAND_FILL; _maps.add_theme_constant_override("h_separation", 22); _maps.add_theme_constant_override("v_separation", 22); col.add_child(_maps)
 func fill_maps(defs: Array, stars: Dictionary, open: Callable, crates: int) -> void:
 	_crates_button.visible = crates > 0; _crates_button.text = "Open crate" if crates == 1 else "Open crates (%d)" % crates
@@ -157,21 +157,21 @@ func _make_levels() -> void:
 	var col := _page(c, 90); _change_car = button("Car", goto.emit.bind("garage")); var tools: Array = [button("Unlock all (testing)", unlock_pressed.emit)] if OS.has_feature("editor") else []   # only when started from Godot, never on the website or phone
 	_levels_title = _head(col, "", tools + [_change_car, button("Maps", goto.emit.bind("maps"))])
 	var mid := CenterContainer.new(); mid.size_flags_vertical = Control.SIZE_EXPAND_FILL; col.add_child(mid)
-	_grid = GridContainer.new(); _grid.add_theme_constant_override("h_separation", 20); mid.add_child(_grid)
+	_grid = GridContainer.new(); _grid.columns = 4; _grid.add_theme_constant_override("h_separation", 20); _grid.add_theme_constant_override("v_separation", 18); mid.add_child(_grid)
 	var pill := PanelContainer.new(); pill.add_theme_stylebox_override("panel", box(INK, 24, 0)); pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; _driving = label("", 25, PAPER); pill.add_child(_driving); col.add_child(pill)
 
 func fill_levels(defs: Array, map: int, open: Callable, stars: Dictionary, car: String, early_left: bool) -> void:
 	_levels_title.set_text(Maps.NAMES[map].to_upper()); _levels_back.texture = load("res://pictures/map%d.png" % map); _driving.text = "Win a crate: beat its time with %d flips. Last level: no crashes too!" % Prizes.FLIPS; _change_car.text = "Car: %s" % Level.CARS[car].name
 	for old in _grid.get_children(): _grid.remove_child(old); old.queue_free()
-	var mine: Array = range(defs.size()).filter(func(i): return defs[i].theme == map); _grid.columns = mine.size()
+	var mine: Array = range(defs.size()).filter(func(i): return defs[i].theme == map)
 	for i: int in mine:
-		var b := button("", level_picked.emit.bind(i), false, Vector2(minf(280, 1000.0 / mine.size()), 330)); b.disabled = not open.call(i); b.set_meta("level", i)
-		var v := _full(VBoxContainer.new()); v.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_theme_constant_override("separation", 16); b.add_child(v)
+		var b := button("", level_picked.emit.bind(i), false, Vector2(262, 218)); b.disabled = not open.call(i); b.set_meta("level", i)
+		var v := _full(VBoxContainer.new()); v.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_theme_constant_override("separation", 5); b.add_child(v)
 		if b.disabled: v.add_child(_lock()); v.modulate.a = 0.9
-		else: v.add_child(pix(str(i + 1), 11, Maps.COLORS[map]))
+		else: v.add_child(pix(str(i + 1), 6.5, Maps.COLORS[map]))
 		_add(v, label(defs[i].name, 22, PAPER if b.disabled else INK))
-		var mins := maxi(1, roundi(defs[i].par / 60.0)); _add(v, label("30 seconds" if defs[i].par < 40 else "%d minute%s" % [mins, "s" if mins > 1 else ""] if mins < 5 else "5 to 6 minutes", 20, PAPER if b.disabled else Color("5b6088")))
-		if not b.disabled: v.add_child(_star_row(func(): return stars.get(i, 0), 17))
+		_add(v, label(Levels.LENGTHS[i - mine[0]], 20, PAPER if b.disabled else Color("5b6088")))
+		if not b.disabled: v.add_child(_star_row(func(): return stars.get(i, 0), 15))
 		if not b.disabled:
 			var row := HBoxContainer.new(); row.alignment = BoxContainer.ALIGNMENT_CENTER; row.add_theme_constant_override("separation", 9); row.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(row); row.add_child(_crate_icon(30))
 			row.add_child(label("Under " + clock(Prizes.limit(Level.par_of(defs[i], car))) if i >= Prizes.EARLY_LEVELS or early_left else "Both won", 21, Color("8a5a00")))
@@ -423,7 +423,7 @@ func _make_hud() -> void:
 		var b := _icon(d[0], func(): pass); b.mouse_filter = Control.MOUSE_FILTER_IGNORE; row.add_child(b); icons[d[0]] = {button = b, action = d[1]}
 	_tip = PanelContainer.new(); _tip.add_theme_stylebox_override("panel", box(PAPER, 22)); _tip_text = label("", 25); _tip.add_child(_tip_text); _tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tip_row := CenterContainer.new(); tip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE; tip_row.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE); tip_row.offset_top = 112; tip_row.add_child(_tip); _hud.add_child(tip_row)
-	_make_dial(); _make_tank(); _shout = pix("", 12, Color("ffd23f"), 6); _shout.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_make_dial(); _make_tank(); _make_arrow(); _shout = pix("", 12, Color("ffd23f"), 6); _shout.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_shout.offset_top = 175; _shout.offset_bottom = 300; _shout.modulate.a = 0; _hud.add_child(_shout)
 
 ## A little road that shows how far you are, with a dot for every checkpoint.
@@ -482,6 +482,24 @@ func _make_empty() -> void:
 	v.add_child(button("Try again", restart_pressed.emit, true, Vector2(0, 80))); var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 15); v.add_child(row)
 	for d in [["Levels", "levels"], ["Car", "garage"], ["Home", "home"]]: var b := button(d[0], goto.emit.bind(d[1])); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row.add_child(b)
 func show_empty(t: float) -> void: _empty_info.text = "Your run ended after %s.\nPick up the red cans to keep going!" % clock(t)
+
+## The end of the tutorial.
+func _make_ready() -> void:
+	var v := _card("ready"); v.add_child(pix("READY TO GO!", 7, RED)); _add(v, label("Finish levels to open new maps and win cars.\nBeat the crate time with 2 flips to win a crate!", 24))
+	v.add_child(button("Let's go!", goto.emit.bind("maps"), true, Vector2(0, 80)))
+## The teacher's bubble, and an arrow that bounces above the thing it talks about.
+var _arrow: Control; var _coach := ""
+func set_coach(text: String, point: String) -> void:
+	if text != _coach: _coach = text; _tip_text.text = text; _tip.visible = text != ""; _tip.modulate.a = 1
+	_arrow.visible = point != ""; if point == "": return
+	var v := get_viewport().get_visible_rect().size; var gap := margins()
+	var at: Vector2 = {"gas": Vector2(v.x - gap.y - 90, v.y - 262), "brake": Vector2(gap.x + 105, v.y - 192), "fuel": Vector2(v.x / 2 + 161, v.y - 124)}[point]
+	_arrow.position = at + Vector2(0, -absf(sin(Time.get_ticks_msec() / 190.0)) * 26)
+func _make_arrow() -> void:
+	_arrow = Control.new(); _arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE; _arrow.visible = false; _hud.add_child(_arrow)
+	_arrow.draw.connect(func():
+		var p := PackedVector2Array([Vector2(0, 0), Vector2(-40, -44), Vector2(-17, -44), Vector2(-17, -92), Vector2(17, -92), Vector2(17, -44), Vector2(40, -44)])
+		_arrow.draw_colored_polygon(p, AMBER); p.append(p[0]); _arrow.draw_polyline(p, INK, 7, true))
 
 ## Which corner button is under this point? Returns its signal, or null.
 func icon_at(p: Vector2) -> Variant:
@@ -543,6 +561,7 @@ func doors(action: Callable, delay := 0.0) -> void:
 func _add(v: Control, l: Label) -> Label:
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(l); return l
 
+var _skips: Array[Button] = []
 func _make_pause() -> void:
 	var v := _card("paused")
 	v.add_child(pix("PAUSED", 9, RED)); _pause_info = _add(v, label("", 24))
@@ -551,6 +570,7 @@ func _make_pause() -> void:
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 15); v.add_child(row)
 	for d in [["Levels", "levels"], ["Car", "garage"], ["Home", "home"]]:
 		var b := button(d[0], goto.emit.bind(d[1])); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row.add_child(b)
+		if d[1] != "home": _skips.append(b)
 	var set_row := HBoxContainer.new(); set_row.add_theme_constant_override("separation", 15); v.add_child(set_row); _full_button = button("Full screen: off", _full_pressed)
 	for b in [_sound_button(), _full_button]: b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; set_row.add_child(b)
 
@@ -566,13 +586,16 @@ var _crate_button: Button
 func set_won_prizes(crates: int, new_car: String) -> void: _crate_button.visible = crates > 0; _crate_button.text = "Open your crate!" if crates == 1 else "Open your crates (%d)" % crates; _new_car.visible = new_car != ""; _new_car.text = "New car: %s!" % new_car
 
 func show_screen(id: String) -> void:
-	for k in screens: screens[k].visible = k == id or (k == "hud" and id in ["play", "paused", "won", "empty"])
+	for k in screens: screens[k].visible = k == id or (k == "hud" and id in ["play", "paused", "won", "empty", "ready"])
 	if _cards.has(id): _drop(id)
 
-func start_level(n: int, L: Level) -> void:
-	_level.text = "%d. %s" % [n + 1, L.title]; _pause_info.text = "Level %d: %s" % [n + 1, L.title]; _tip_text.text = L.tip
+func start_level(n: int, L: Level, seen := true) -> void:
+	_level.text = "%d. %s" % [n + 1, L.title] if n >= 0 else L.title; _pause_info.text = "Level %d: %s" % [n + 1, L.title] if n >= 0 else L.title; _tip_text.text = L.tip
+	_arrow.visible = false; _coach = ""; _tip.visible = true
+	for b in _skips: b.visible = seen   # no way around the tutorial the first time
 	_tip.modulate.a = 1
 	if _tip_tween: _tip_tween.kill()
+	if n < 0: return   # the teacher decides what the bubble says
 	_tip_tween = create_tween(); _tip_tween.tween_interval(5); _tip_tween.tween_property(_tip, "modulate:a", 0.0, 0.4)
 
 func set_time(t: float, x := 0.0) -> void:

@@ -1,5 +1,5 @@
 extends SceneTree
-## Replays a winning run for every car on every stretch of all 20 levels, to prove each one can be beaten with any car.
+## Replays a winning run for every car on every stretch of all 32 levels, to prove each one can be beaten with any car.
 ## The runs were found by find_win.gd. Search again after changing a car or a level.
 ## Run: godot --headless --path . --script res://tests/test_levels.gd
 ## It uses every processor core and takes two or three minutes.

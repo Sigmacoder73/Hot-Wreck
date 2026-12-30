@@ -91,11 +91,11 @@ func _init(def: Dictionary, with_car := "buggy") -> void:
 		for c in range(floori((minf(s.x1, s.x2) - 40) / 150), floori((maxf(s.x1, s.x2) + 40) / 150) + 1):
 			if not grid.has(c): grid[c] = [] as Array[Seg]
 			grid[c].append(s)
-	_put_cans()
+	_put_cans(def.get("cans_from", 1))
 
 ## PETROL: a can in every stretch after the first, on the longest flat run-up, where cars drive instead of fly, and one high above every trick pad, for cars that hit it with some speed.
-func _put_cans() -> void:
-	for k in range(1, stops.size()):
+func _put_cans(from: int) -> void:
+	for k in range(from, stops.size()):
 		var a := stops[k].x + 120; var b := (stops[k + 1].x if k < stops.size() - 1 else finish_x) - 120; var best := INF; var at := 0.0; var x := a
 		while x < b:
 			if _calm(x):

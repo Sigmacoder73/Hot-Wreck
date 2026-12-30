@@ -46,7 +46,7 @@ func crates() -> void:
 	for i in 1000: n[Prizes.roll((i + 0.5) / 1000)] += 1
 	check("crates: 70%% car, 15%% Blaze, 10%% Frozen, 5%% Galaxy (%s)" % n, n.car == 700 and n.blaze == 150 and n.frozen == 100 and n.galaxy == 50)
 	var t: float = Prizes.limit(Level.par_of(g.defs[2], g.save.car))
-	check("last level of a map: no crate after a crash", finish(4, 20, 2, true) == 0); check("other levels: a crash is fine", finish(2, 20, 2, true) == 1); g.save.crates -= 1; check("no crate when too slow", finish(2, t + 1, 2) == 0); check("no crate with one flip", finish(2, 20, 1) == 0); check("no crate after going back to a flag", finish(4, 20, 2, false, true) == 0)
+	check("last level of a map: no crate after a crash", finish(7, 20, 2, true) == 0); check("other levels: a crash is fine", finish(2, 20, 2, true) == 1); g.save.crates -= 1; check("no crate when too slow", finish(2, t + 1, 2) == 0); check("no crate with one flip", finish(2, 20, 1) == 0); check("no crate after going back to a flag", finish(7, 20, 2, false, true) == 0)
 	check("levels 1 and 2 give two crates", finish(0, 20, 2) + finish(1, 20, 3) == 2); check("and never more", finish(0, 20, 2) + finish(1, 20, 2) == 0); check("later levels still do", finish(2, t - 1, 2) == 1)
 	await wait(0.6); await tap(g.ui._crate_button); await wait(0.8); check("the win screen leads to the crates", g.screen == "crate" and g.lab.has_crate()); g.open_crate(0.2); check("a skin is saved before the crate even opens", g.save.skins == ["frozen"] and g.save.crates == 2)
 	g.open_crate(0.0); check("tapping twice opens only one", g.save.crates == 2); await wait(2.2); check("then you see it on your car", not g.lab.has_crate() and g.lab.car.body.material_override is ShaderMaterial)
@@ -75,6 +75,25 @@ func crates() -> void:
 		await process_frame
 		if not g.S.trick: break
 	await wait(0.5); check("letting go lands it on its wheels, and it counts", g.flips == 1 and g.S.dead == "" and absf(g.S.a) < 0.4)
+## Plays the tutorial from the bubble's words only, the way a new player would.
+func tutorial() -> void:
+	for id in ["maps", "levels", "garage", "crate"]: g.show_screen(id); check("no way to %s before the tutorial" % id, g.screen == "home")
+	await tap3("start"); await wait(0.8); check("PLAY starts the tutorial first", g.screen == "play" and g.coach != null and g.L.title == "Tutorial")
+	await tap(g.ui.icons.pause.button); await wait(0.5); check("its pause screen has no way around it", g.screen == "paused" and find("Levels") == null and find("Car") == null and find("Resume") != null and find("Home") != null); await tap(find("Resume"))
+	var v: Vector2 = root.get_visible_rect().size; var right := v * Vector2(0.92, 0.85); var left := v * Vector2(0.08, 0.85); var seen := []; var crashed := false; var lazy := false
+	until = Time.get_ticks_msec() + 90000
+	while g.screen == "play" and Time.get_ticks_msec() < until:
+		var c: Coach = g.coach
+		if not c.step in seen: seen.append(c.step); await shot("tut_" + c.step)
+		if c.step == "jump" and g.stop == 1 and not crashed: crashed = true; g.S.dead = "roof"; g._wreck(); await wait(1.6); check("a crash in the tutorial goes back to the flag", g.stop == 1 and g.coach.step == "jump" and g.S.dead == "")
+		if c.step == "flip" and not lazy:   # first time: drive over the pad without a flip
+			touch(right, true); var x0: float = g.L.tricks[0].x
+			while g.S.x < x0 - 60: await process_frame
+			touch(right, false); await wait(4.5); lazy = true; check("no flip? Then you try again from the flag", g.stop == 3 and g.coach.step == "flip" and g.flips == 0 and g.S.x < x0); continue
+		var b := c.step == "brake"; touch(left, b, 1); touch(right, not b and not c.text.begins_with("Now let go") and not c.text.begins_with("Let go"), 0); await process_frame
+	touch(left, false, 1); touch(right, false, 0)
+	check("gas, brake, jump, petrol, flip and finish, in that order (%s)" % [seen], seen == ["gas", "brake", "jump", "fuel", "flip", "finish"]); check("then you are ready", g.screen == "ready" and g.save.tutorial); await wait(0.6); await shot("ready"); await tap(find("Let's go!")); await wait(0.8); check("and the maps open", g.screen == "maps" and g.coach == null)
+	await tap(find("Tutorial")); await wait(0.8); check("you can play it again", g.coach != null and g.screen == "play"); await tap(g.ui.icons.pause.button); await wait(0.5); await tap(find("Levels")); await wait(0.8); check("and leave it when you want", g.screen == "maps" and g.coach == null); await tap(find("Back")); await wait(0.8)
 func run() -> void:
 	out = OS.get_cmdline_user_args()[0]
 	g = load("res://main.tscn").instantiate(); g.save_path = "user://test_save.json"
@@ -87,6 +106,7 @@ func run() -> void:
 	touch(c, false); await wait(0.1); check("dragging spins the car", g.lab._table.rotation.y - yaw > 0.5 and g.screen == "home")
 	for i in 5: await tap3("car")
 	check("poking the car knocks a wheel off", g.lab._loose >= 0); await wait(0.25); await shot("poke"); await wait(1.0)
+	await tutorial()
 	await tap3("start"); await create_timer(0.12).timeout; await shot("doors"); await wait(0.7); check("only Earth is open at the start", not map(0).disabled and map(1).disabled and map(2).disabled and map(3).disabled); await tap(map(3)); await wait(0.6); check("tapping a locked map does nothing", g.screen == "maps"); await tap(map(0)); await wait(0.9); await tap(car("super")); check("locked car cannot be driven", find("Finish Cruise Ship") != null and find("Finish Cruise Ship").disabled)
 	await tap(g.ui._love); check("big heart adds a favourite", g.save.loved == ["super"] and g.ui._car_row.get_child(0) == car("super"))
 	await tap(car("bus").get_meta("heart")); check("small heart adds one, without picking that car", g.save.loved == ["super", "bus"] and g.shown_car == "super"); await tap(car("bus").get_meta("heart")); check("pressing again removes it", g.save.loved == ["super"])
@@ -105,10 +125,10 @@ func run() -> void:
 	g.equip("super"); check("still driving the buggy", g.save.car == "buggy"); await tap(find("Back")); await wait(0.8); check("Back goes to the maps", g.screen == "maps"); await tap(find("Back")); await wait(0.8); check("Back again goes to the main screen", g.screen == "home")
 	await tap3("start"); await wait(0.8); check("PLAY opens the maps", g.screen == "maps")
 	for k in 4:
-		await tap(map(k)); await wait(0.8); check("map %d leads to the cars" % k, g.screen == "garage" and g.map == k); await tap(find("Drive this car")); await wait(1.0); check("then its levels", g.screen == "levels" and g.ui._grid.get_child_count() == 5 and not g.ui._grid.get_child(0).disabled and g.ui._grid.get_child(1).disabled)
+		await tap(map(k)); await wait(0.8); check("map %d leads to the cars" % k, g.screen == "garage" and g.map == k); await tap(find("Drive this car")); await wait(1.0); check("then its levels", g.screen == "levels" and g.ui._grid.get_child_count() == 8 and not g.ui._grid.get_child(0).disabled and g.ui._grid.get_child(1).disabled)
 		var five: Array = g.levels_of(k)
-		for i in five.slice(0, 4): g.save.stars[i] = 1
-		check("map %d stays locked until all 5 levels are done" % (k + 1), k == 3 or not g.map_open(k + 1)); g.save.stars[five[4]] = 1; check("and then it opens", k == 3 or g.map_open(k + 1)); await tap(find("Maps")); await wait(0.8)
+		for i in five.slice(0, 7): g.save.stars[i] = 1
+		check("map %d stays locked until all 8 levels are done" % (k + 1), k == 3 or not g.map_open(k + 1)); g.save.stars[five[7]] = 1; check("and then it opens", k == 3 or g.map_open(k + 1)); await tap(find("Maps")); await wait(0.8)
 	g.save.stars = {}; g.show_screen("maps")
 	await tap(map(0)); await wait(0.8); await tap(find("Drive this car")); await wait(1.0); await tap(g.ui._grid.get_child(0)); await wait(0.45); await shot("arrive"); await wait(0.5); check("picking a level starts it", g.screen == "play" and g.n == 0)
 	var v: Vector2 = root.get_visible_rect().size; var right := v * Vector2(0.92, 0.85); var left := v * Vector2(0.08, 0.85)
@@ -147,8 +167,8 @@ func run() -> void:
 		await process_frame
 	touch(right, false); await wait(1.0); check("reaching the flag wins", g.screen == "won" and g.is_open(1) and not g.is_open(2)); await shot("won")
 	check("one level gives no car", not g.ui._new_car.visible); check("no flips, no crate", g.save.crates == 0)
-	for i in range(1, 4): g.start(i); g.run_time = 6.0; g._win(); check("no car after level %d either" % (i + 1), g.save.cars.is_empty() and not g.ui._new_car.visible)
-	g.start(4); g.run_time = 6.0; g._win(); await wait(0.6); check("finishing the whole map wins the Sedan", g.save.cars == ["sedan"] and g.ui._new_car.visible); await tap(g.ui._new_car); await wait(0.8)
+	for i in range(1, 7): g.start(i); g.run_time = 6.0; g._win(); check("no car after level %d either" % (i + 1), g.save.cars.is_empty() and not g.ui._new_car.visible)
+	g.start(7); g.run_time = 6.0; g._win(); await wait(0.6); check("finishing the whole map wins the Sedan", g.save.cars == ["sedan"] and g.ui._new_car.visible); await tap(g.ui._new_car); await wait(0.8)
 	check("the garage shows the new car", g.screen == "garage" and g.shown_car == "sedan"); await tap(find("Drive this car")); await wait(1.0); check("Drive this car works", g.save.car == "sedan" and g.lab.car_id == "sedan" and g.screen == "levels")
 	for i in 3: g.start(i); check("Sedan is used on level %d" % (i + 1), g.L.car_id == "sedan" and g.L.car.vmax == Level.CARS.sedan.vmax)
 	await crates()
@@ -159,25 +179,25 @@ func run() -> void:
 		await process_frame
 	check("Next level opens level 2", g.screen == "play" and g.n == 1)
 	await tap(icons[1]); await wait(0.4); await tap(find("Levels")); await wait(0.8); await shot("levels")
-	await tap(find("Unlock all (testing)")); check("Unlock all works", g.save.open == 20)
-	g.start(4); g._win(); await wait(0.5); check("last level of a map offers a new map", g.ui._next.text == "Pick a new map"); await tap(g.ui._next)
+	await tap(find("Unlock all (testing)")); check("Unlock all works", g.save.open == 32)
+	g.start(7); g._win(); await wait(0.5); check("last level of a map offers a new map", g.ui._next.text == "Pick a new map"); await tap(g.ui._next)
 	var reached := 0
 	for i in 6:
 		until = Time.get_ticks_msec() + 4000
 		while (g.screen != "maps" or g.ui.busy) and Time.get_ticks_msec() < until: await process_frame
 		reached += int(g.screen == "maps")
-		if i < 5: await wait(0.4); g.start(4); g._win(); await wait(0.5); await tap(g.ui._next)
+		if i < 5: await wait(0.4); g.start(7); g._win(); await wait(0.5); await tap(g.ui._next)
 	check("and goes to the maps (%d of 6 times)" % reached, reached == 6)
-	g.start(12); var hx: float = g.L.hazards.filter(func(h): return h.k == "hammer")[0].x; skip(hx - 60)
+	g.start(19); var hx: float = g.L.hazards.filter(func(h): return h.k == "hammer")[0].x; skip(hx - 60)
 	for i in 900:
 		if g.dead_time > 0.35: break
 		if g.dead_time == 0 and g.S.dead == "": skip(hx)
 		await process_frame
 	check("hammer wrecks the car", g.S.dead == "hammer"); await shot("wreck"); await wait(1.4); check("restarts by itself after a wreck", g.S.dead == "" and g.screen == "play")
-	g.save = {open = 1, best = {}, stars = {}, mute = false, car = "buggy", all_cars = false, loved = []}; g.load_save(); check("favourites are saved", g.save.loved == ["super"]); check("progress and car are saved", g.save.open == 20 and g.save.stars.has(0) and g.save.car == "sedan")
-	for i in 19: g.save.stars[i] = 3
-	g.save.stars.erase(19); g.save.all_cars = false; g.save.cars = []; check("Super Car needs the last map", not g.owns("super")); g.start(19); g._win(); check("finishing the Cruise Ship gives the Super Car", g.save.cars == ["super"])
-	g.start(17); g.world._intro = 0; var pool := Vector3(g.L.polys[0][-1].x, g.L.polys[1][0].x, -g.L.water((g.L.polys[0][-1].x + g.L.polys[1][0].x) / 2) * Toon.K); g.L.movers.clear(); g.L.mgrid.clear(); skip((pool.x + pool.y) / 2)
+	g.save = {open = 1, best = {}, stars = {}, mute = false, car = "buggy", all_cars = false, loved = [], tutorial = true}; g.load_save(); check("favourites are saved", g.save.loved == ["super"]); check("progress and car are saved", g.save.open == 32 and g.save.stars.has(0) and g.save.car == "sedan")
+	for i in 31: g.save.stars[i] = 3
+	g.save.stars.erase(31); g.save.all_cars = false; g.save.cars = []; check("Super Car needs the last map", not g.owns("super")); g.start(31); g._win(); check("finishing the Cruise Ship gives the Super Car", g.save.cars == ["super"])
+	g.start(27); g.world._intro = 0; var pool := Vector3(g.L.polys[0][-1].x, g.L.polys[1][0].x, -g.L.water((g.L.polys[0][-1].x + g.L.polys[1][0].x) / 2) * Toon.K); g.L.movers.clear(); g.L.mgrid.clear(); skip((pool.x + pool.y) / 2)
 	for j in 4: g.S.vy[j] = 200.0
 	for i in 90:
 		if g.S.dead: break
@@ -185,14 +205,17 @@ func run() -> void:
 	await wait(0.12); check("falling in a pool makes a splash", g.S.dead == "fall" and g.dust.size() > 20 and g.S.y < -pool.z / Toon.K + 60); await shot("splash")
 	g.save.stars = {}; g.save.car = "buggy"
 	var f := FileAccess.open(g.save_path, FileAccess.WRITE); f.store_string(JSON.stringify({open = 1, best = {"1": 6.0}, stars = {"0": 3, "1": 3, "3": 1}, car = "classic", loved = ["bus"]})); f.close()
-	g.save = {levels = 2, open = 1, best = {}, stars = {}, mute = false, car = "buggy", all_cars = false, loved = []}; g.load_save()
+	g.save = {levels = 2, open = 1, best = {}, stars = {}, mute = false, car = "buggy", all_cars = false, loved = [], tutorial = true}; g.load_save()
 	check("a save from the short levels keeps its cars, and the new levels start fresh", g.owns("sedan") and g.owns("classic") and not g.owns("super") and g.save.car == "classic" and g.save.stars.is_empty() and g.save.loved == ["bus"])
 	g.store(); g.load_save(); check("and still does the next time", g.owns("sedan") and g.save.car == "classic")
 	f = FileAccess.open(g.save_path, FileAccess.WRITE); f.store_string(JSON.stringify({levels = 2, open = 6, best = {"1": 90.0}, stars = {"0": 3, "1": 2}, car = "sedan", loved = [], old_cars = ["bus"]})); f.close(); g.load_save()
-	check("an older save keeps stars and cars, moves the stars along, and clears old times", g.save.stars.keys() == [1, 2] and g.save.stars[1] == 3 and g.owns("bus") and g.owns("sedan") and g.save.car == "sedan" and g.save.best.is_empty())
+	check("an older save keeps stars and cars, moves the stars along, and clears old times", g.save.stars.keys() == [1, 3] and g.save.stars[1] == 3 and g.owns("bus") and g.owns("sedan") and g.save.car == "sedan" and g.save.best.is_empty())
 	f = FileAccess.open(g.save_path, FileAccess.WRITE); f.store_string(JSON.stringify({levels = 3, open = 16, all_cars = true, best = {"1": 90.0}, stars = {"0": 3, "1": 2, "2": 1, "3": 2, "4": 3}, car = "super", loved = [], paint = {"buggy": "18b6c9"}})); f.close(); g.load_save()
-	check("yesterday's save: Earth stays finished, Snow is open, Lava Falls is locked", g.map_done(0) and g.map_open(1) and not g.map_open(2) and g.save.stars[6] == 3 and g.save.stars[4] == 2)
+	check("yesterday's save: Earth stays finished, Snow is open, Lava Falls is locked", g.map_done(0) and g.map_open(1) and not g.map_open(2) and g.save.stars[9] == 3 and g.save.stars[7] == 2)
 	check("it keeps earned cars and paint, not the ones from the testing button", g.owns("sedan") and g.owns("classic") and not g.owns("super") and g.save.car == "buggy" and g.save.paint.has("buggy"))
+	f = FileAccess.open(g.save_path, FileAccess.WRITE); f.store_string(JSON.stringify({levels = 5, open = 1, best = {"2": 100.0, "4": 300.0, "5": 25.0}, stars = {"0": 3, "1": 2, "2": 1, "3": 2, "4": 3, "5": 2}, cars = ["sedan"], car = "sedan", crates = 2})); f.close(); g.save.stars = {}; g.save.best = {}; g.load_save()
+	check("a save with 5 levels a map moves to 8: stars, times, cars and crates stay", g.save.best == {3: 100.0, 7: 300.0, 8: 25.0} and g.save.stars[7] == 3 and g.save.stars[2] == 1 and g.map_done(0) and g.map_open(1) and g.is_open(9) and not g.is_open(10) and g.save.cars == ["sedan"] and g.save.crates == 2)
+	check("but it plays the tutorial once", not g.save.tutorial); g.store(); g.load_save(); check("and moves only once", g.save.best == {3: 100.0, 7: 300.0, 8: 25.0})
 	# nothing may float: no gap of any level may have a tree or a sign standing in it
 	var bad := 0
 	for d in g.defs:

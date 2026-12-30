@@ -22,8 +22,9 @@ var bits: Array[Dictionary] = []
 var dust: Array[Dictionary] = []
 var keys := {gas = false, brake = false}
 var touches := {}                         ## finger number -> "gas" or "brake"
-const LEVELS_VERSION := 5                  ## goes up when the levels change so much that old times mean nothing
-var save := {levels = LEVELS_VERSION, open = 1, best = {}, stars = {}, mute = false, car = "buggy", all_cars = false, loved = [], paint = {}, cars = [], skins = [], skin = {}, crates = 0, early = 0}
+const LEVELS_VERSION := 6                  ## goes up when the levels change so much that old times mean nothing
+var save := {levels = LEVELS_VERSION, open = 1, best = {}, stars = {}, mute = false, car = "buggy", all_cars = false, loved = [], paint = {}, cars = [], skins = [], skin = {}, crates = 0, early = 0, tutorial = false}
+var coach: Coach   ## only there during the tutorial
 const OLD_WIN := {"sedan": 1, "classic": 3, "bike": 5, "bus": 7, "monster": 10, "super": 13}   ## before crates, beating these levels gave a car (counted from 0)
 var map := 0                              ## the map picked on the PICK A MAP screen
 var shown_car := "buggy"; var _garage_back := "maps"; var _speed := 0.0
@@ -38,7 +39,7 @@ func _ready() -> void:
 	_sun.rotation_degrees = Vector3(-52, -32, 0); _sun.light_energy = 1.0; _sun.light_color = Color("fff0dc"); _sun.shadow_enabled = true; _sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL; _sun.shadow_blur = 0.6; add_child(_sun)
 	add_child(world); add_child(lab)
 	# the menu steps: main screen > map > car > level
-	lab.start_pressed.connect(func(): ui.doors(show_screen.bind("maps"))); ui.map_picked.connect(func(m): ui.doors(func(): map = m; show_screen("garage")))
+	lab.start_pressed.connect(func(): ui.doors(show_screen.bind("maps") if save.tutorial else start_tutorial)); ui.tutorial_pressed.connect(func(): ui.doors(start_tutorial)); ui.map_picked.connect(func(m): ui.doors(func(): map = m; show_screen("garage")))
 	ui.garage_left.connect(func(): ui.doors(show_screen.bind(_garage_back)))
 	ui.car_shown.connect(func(id): shown_car = id; sound.play("click"); _fill_garage()); ui.car_loved.connect(love)
 	ui.car_equipped.connect(func(id): if owns(id): equip(id); ui.doors(show_screen.bind("levels"), 0.15))
@@ -62,7 +63,7 @@ func load_save() -> void:
 	for k in ["best", "stars"]:
 		if d.get(k) is Dictionary:
 			for i in d[k]: save[k][int(i)] = d[k][i]
-	save.all_cars = bool(d.get("all_cars", false))
+	save.all_cars = bool(d.get("all_cars", false)); save.tutorial = bool(d.get("tutorial", false))
 	save.cars = d.cars.filter(func(id): return Level.CARS.has(id)) if d.get("cars") is Array else []
 	save.skins = d.skins.filter(func(id): return Prizes.SKINS.has(id)) if d.get("skins") is Array else []
 	save.crates = maxi(0, int(d.get("crates", 0))); save.early = maxi(0, int(d.get("early", 0)))
@@ -74,10 +75,18 @@ func load_save() -> void:
 		var moved := {}   # every map got a new starter level in front, so the old levels moved up
 		for i: int in save.stars: moved[i + i / 4 + 1] = save.stars[i]
 		save.stars = moved
-		for m in Maps.NAMES.size(): if levels_of(m).slice(1).all(func(i): return save.stars.has(i)): save.stars[levels_of(m)[0]] = 1   # a finished map stays finished
+		for m in Maps.NAMES.size(): if range(m * 5 + 1, m * 5 + 5).all(func(i): return save.stars.has(i)): save.stars[m * 5] = 1   # a finished map stays finished
 		save.best = {}; save.all_cars = false; save.open = 1   # the testing button would leave nothing to unlock
-		for m in Maps.NAMES.size(): if map_done(m) and not owns(map_car(m)): save.cars.append(map_car(m))
-	save.car = str(d.get("car", "buggy"))
+	if version < 6:  # 5 levels on a map became 8. The old ones moved along, and a finished map stays finished
+		var place := [0, 1, 3, 5, 7]
+		for k in ["best", "stars"]:
+			var moved := {}
+			for i: int in save[k]: if i < 20: moved[i / 5 * 8 + place[i % 5]] = save[k][i]
+			save[k] = moved
+		for m in Maps.NAMES.size(): if place.all(func(i): return save.stars.has(m * 8 + i)): for i in [2, 4, 6]: save.stars[m * 8 + i] = 1
+		if version > 3 and save.open >= 20: save.open = defs.size()
+	if version < 4: for m in Maps.NAMES.size(): if map_done(m) and not owns(map_car(m)): save.cars.append(map_car(m))
+	save.levels = LEVELS_VERSION; save.car = str(d.get("car", "buggy"))
 	save.loved = d.loved.filter(func(id): return Level.CARS.has(id)) if d.get("loved") is Array else []
 	save.paint = {}; Toon.paints.clear()
 	if d.get("paint") is Dictionary:
@@ -153,6 +162,9 @@ func _use_prize() -> void:
 	sound.play("clank"); ui.prize_used()
 # ---- moving between screens ----
 func show_screen(id: String) -> void:
+	if not save.get("tutorial", false) and id in ["maps", "levels", "garage", "crate"]: id = "home"   # first the tutorial, then the rest
+	if coach and id == "levels": id = "maps"
+	if not id in ["play", "paused", "ready"]: coach = null
 	if id == "garage": _garage_back = "maps" if screen == "maps" else "levels"; shown_car = _prize if screen == "won" and _prize else save.get("car", "buggy")
 	if id == "crate": if screen != "crate": _crate_back = "won" if screen == "won" else "maps"   # the next crate goes back to the same place
 	screen = id; release(); lab.garage = id in ["garage", "crate"]
@@ -179,10 +191,18 @@ func _soften_sun() -> void:
 	var s := _sun.light_color.srgb_to_linear() * _sun.light_energy; var a := _air.ambient_light_color.srgb_to_linear() * _air.ambient_light_energy; var c := Color()
 	for i in 3: c[i] = pow(maxf(0, pow(a[i] + s[i], 1 / 2.2) - pow(a[i], 1 / 2.2)), 2.2)
 	var top := maxf(maxf(c.r, c.g), maxf(c.b, 0.001)); _sun.light_energy = top; c = Color(c.r / top, c.g / top, c.b / top); _sun.light_color = c.linear_to_srgb()
+## Everybody plays this once. After that it is a button on the map screen.
+func start_tutorial() -> void:
+	n = -1; map = 0; coach = Coach.new(); L = Level.new(Levels.tutorial(), "buggy"); world.load_level(L); ui.start_level(-1, L, save.tutorial); restart(); world.play_intro()
+func _tutorial_done() -> void:
+	save.tutorial = true; store(); ui.set_coach("", ""); sound.play("win"); show_screen("ready")
 func start(i: int) -> void:
-	n = i; map = defs[i].theme; L = Level.new(defs[i], save.get("car", "buggy")); world.load_level(L); ui.start_level(i, L); restart(); world.play_intro()
+	coach = null; n = i; map = defs[i].theme; L = Level.new(defs[i], save.get("car", "buggy")); world.load_level(L); ui.start_level(i, L); restart(); world.play_intro()
 ## From the very start of the level.
-func restart() -> void: _flag_fuel = null; stop = 0; run_time = 0; crashes = 0; flips = 0; clean = true; to_stop()
+func restart() -> void:
+	_flag_fuel = null; stop = 0; run_time = 0; crashes = 0; flips = 0; clean = true
+	if coach: coach = Coach.new()
+	to_stop()
 ## The corner button. On the last level of a map, going back to a flag costs the crate. At the start line it simply begins again.
 func go_back() -> void:
 	if stop == 0: restart(); return
@@ -202,6 +222,7 @@ func release() -> void: touches.clear(); keys.gas = false; keys.brake = false
 
 var _prize := ""  ## the car you just won
 func _win() -> void:
+	if coach: _tutorial_done(); return
 	_prize = ""; var had := map_done(map)
 	var old: float = save.best.get(n, INF); var crate_time := Prizes.limit(L.par); var stars := 3 if run_time <= crate_time else 2 if run_time <= L.par * 2 else 1
 	save.best[n] = minf(old, run_time); save.stars[n] = maxi(stars, int(save.stars.get(n, 0)))
@@ -220,7 +241,7 @@ func _win() -> void:
 	ui.show_win("You beat it all!" if last and save.stars.size() == defs.size() else "Map complete!" if last else "Made it!", stars, info, last); sound.play("win"); show_screen("won")
 
 ## Only the last level of each map asks for a run without crashes.
-func strict_level() -> bool: return n == levels_of(map)[-1]
+func strict_level() -> bool: return n >= 0 and n == levels_of(map)[-1]
 ## The tank is empty and the car has stopped: this run is over, from the very start.
 func _run_dry() -> void:
 	release(); sound.play("clank"); ui.show_empty(run_time); show_screen("empty")
@@ -269,6 +290,7 @@ func _input(e: InputEvent) -> void:
 					"paused": show_screen("play")
 					"won": ui.next_pressed.emit()
 					"empty": restart()
+					"ready": ui.goto.emit("maps")
 func _back_pressed(can_quit: bool) -> void:
 	if ui.busy: return
 	match screen:
@@ -289,6 +311,7 @@ func _process(delta: float) -> void:
 	var held := touches.values(); var gas: bool = keys.gas or "gas" in held; var brake: bool = keys.brake or "brake" in held
 	if screen == "play" and not ui.busy: _drive(delta, -1 if brake else 1 if gas else 0)
 	if screen == "play":
+		if coach: coach.watch(self, delta, brake); ui.set_coach(coach.text, coach.point)
 		ui.set_fuel(fuel.left); ui.set_time(run_time, S.x); _show_challenge(); var now := 0.0 if S.dead else Vector2(S.mvx, S.mvy).length() if S.ground > 0 else absf(S.mvx)
 		_speed = lerpf(_speed, now * Level.KMH, 1 - exp(-delta * 14)); ui.set_speed(_speed, Level.kmh(L.car_id))
 	sound.engine(screen == "play" and S.dead == "", Vector2(S.mvx, S.mvy).length() if S else 0.0, (gas and fuel != null and fuel.left > 0) or brake, delta)
@@ -304,6 +327,7 @@ func _process(delta: float) -> void:
 
 ## The small crate sign in the corner while you drive.
 func _show_challenge() -> void:
+	if coach: ui.set_challenge("", true); return
 	var limit := Prizes.limit(L.par)
 	if n < Prizes.EARLY_LEVELS and save.early >= Prizes.EARLY_CRATES: ui.set_challenge("", true)
 	elif not clean and strict_level(): ui.set_challenge("No crate: crashed" if crashes else "No crate: went back", false)
@@ -311,7 +335,7 @@ func _show_challenge() -> void:
 	else: ui.set_challenge("Under %s, %sflips %d/%d" % [UI.clock(limit), "no crashes, " if strict_level() else "", mini(flips, Prizes.FLIPS), Prizes.FLIPS], true)
 
 func _drive(delta: float, gas: int) -> void:
-	leftover += delta; run_time += delta
+	leftover += delta; run_time += delta; if coach: gas = coach.pedal(gas)
 	while leftover >= Sim.DT:
 		leftover -= Sim.DT
 		if S.dead != "" or S.win: continue
@@ -330,7 +354,7 @@ func _drive(delta: float, gas: int) -> void:
 		if S.flips > before: flips += S.flips - before; ui.shout("Double flip!" if S.flips - before > 1 else "Backflip!" if S.flip_dir < 0 else "Front flip!"); sound.play("flip")
 		if S.bounced and S.t - _last_boing > 0.2: _last_boing = S.t; sound.play("boing"); shake = maxf(shake, 3)
 		if S.dead == "fall" and L.theme >= 2: _splash()
-		if S.dead == "" and stop < L.stops.size() - 1 and S.x > L.stops[stop + 1].x: stop += 1; _flag_fuel = Fuel.new(L, fuel); ui.set_progress(L, stop); ui.shout("Trick pads!" if stop == L.stops.size() - 1 else "Trick pad!" if L.tricks.any(func(p): return p.x > L.stops[stop].x and p.x < L.stops[stop + 1].x) else "Checkpoint!"); sound.play("flip")
+		if S.dead == "" and stop < L.stops.size() - 1 and S.x > L.stops[stop + 1].x: stop += 1; _flag_fuel = Fuel.new(L, fuel); ui.set_progress(L, stop); ui.shout(("Trick pad!" if coach else "Trick pads!") if stop == L.stops.size() - 1 else "Trick pad!" if L.tricks.any(func(p): return p.x > L.stops[stop].x and p.x < L.stops[stop + 1].x) else "Checkpoint!"); sound.play("flip")
 		if S.dead != "": _wreck()
 		elif S.win: _win(); return
 	if S.dead == "" and S.ground > 0 and gas and randf() < 0.5:

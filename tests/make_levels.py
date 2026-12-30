@@ -4,6 +4,7 @@ Run it only to make NEW levels: it replaces every change made by hand in levels.
     python tests/make_levels.py [fixes.json]
 fixes.json says which stretches to roll again, for example {"3.5": 2} for level 3, stretch 5."""
 import json, random, sys
+# levels.gd now also has the 12 levels from add_levels.py. Run that one again after this one.
 R = random.Random()
 def u(a, b, step=10): return int(round(R.uniform(a, b) / step) * step)
 def mix(a, b, d, step=2): return int(round((a + (b - a) * d * R.uniform(.75, 1.1)) / step) * step)
