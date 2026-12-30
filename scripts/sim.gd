@@ -11,6 +11,8 @@ const ROLL_ON := 80.0        ## slow-down with no pedal (smaller = carries more 
 const MAX_SPIN := 4.6        ## fastest turn in the air
 ## TRICKS: on a gold trick pad the car spins fast, and when you let go it finishes the flip and lands on its wheels.
 const TRICK_SPIN := 7.4      ## fastest turn after a trick pad
+const TRICK_FAST := 17.0     ## and after the first full turn, if you dare to keep holding: enough for a quadruple
+const TOO_FAST := 9.0        ## touch the ground while you still spin faster than this, and the flip does not count
 const TRICK_TILT := 15.0     ## how quickly it starts to turn. The same for every car, so all of them can flip
 const TRICK_SPEED := 440.0   ## a trick pad throws the car up, not far
 const CATCH := 28.0          ## how strongly the car straightens itself when you let go
@@ -33,6 +35,7 @@ var power := 0.0           ## engine power now, 0 to 1 (below 0 = reverse)
 var spin := 0.0
 var flips := 0
 var flip_dir := 0.0
+var wild := false          ## landed in this step while still spinning too fast
 var trick := false         ## in the air after a trick pad
 var wheel: Array[float] = [0.0, 0.0]
 var x := 110.0; var y := 0.0; var a := 0.0
@@ -99,6 +102,8 @@ static func _rect_hit(ax: float, ay: float, r: float, rx: float, ry: float, rw: 
 	return dx * dx + dy * dy < r * r
 
 ## One physics step. gas: 1 forward, -1 brake or reverse, 0 coast.
+## How many flips it is if the car lands now. The last turn may be a little short.
+func turns() -> int: return int((absf(spin) - 5) / TAU) + 1 if absf(spin) > 5 else 0
 func step(gas: int) -> void:
 	var c := L.car; var g := L.gravity
 	var vmax: float = c.vmax
@@ -109,14 +114,15 @@ func step(gas: int) -> void:
 		cx += px[i] * MASS[i]; cy += py[i] * MASS[i]; ux += vx[i] * MASS[i]; uy += vy[i] * MASS[i]
 	cx /= TOTAL; cy /= TOTAL; ux /= TOTAL; uy /= TOTAL
 	# leaning: gas lifts the nose, brake drops it
-	var air := ground <= 0
+	var air := ground <= 0; var turning := absf(w); wild = false
 	var al: float = -gas * c.tilt * (1.0 if air else 0.15) * DT
 	if air and gas == 0 and (trick or absf(spin) > PI):  # let go in a flip: carry on to wheels down, or turn back if that is much closer
+		var grip := maxf(1, absf(w) / TRICK_SPIN)   # a faster spin is caught harder
 		var way := signf(w) if absf(w) > 0.5 else signf(spin); var left := fposmod(-a * way, TAU)
 		if left > PI * 1.5: left -= TAU
-		al = clampf(36 * left * way - 12 * w, -CATCH, CATCH) * DT
-	elif air and trick: al = -gas * TRICK_TILT * DT
-	var top := TRICK_SPIN if trick or absf(spin) > PI else MAX_SPIN
+		al = clampf(36 * left * way - 12 * w, -CATCH * grip, CATCH * grip) * DT
+	elif air and trick: al = -gas * TRICK_TILT * (1.8 if absf(spin) > TAU else 1.0) * DT
+	var top := TRICK_FAST if trick and absf(spin) > TAU else TRICK_SPIN if trick or absf(spin) > PI else MAX_SPIN
 	var can_spin := absf(w) < top or signf(al) != signf(w)
 	var damp := 1.2 * DT if air and gas == 0 else 0.0
 	var ox := px.duplicate(); var oy := py.duplicate()
@@ -232,7 +238,8 @@ func step(gas: int) -> void:
 	for i in 4: mvx += vx[i] * MASS[i]; mvy += vy[i] * MASS[i]
 	mvx /= TOTAL; mvy /= TOTAL; x = cx; y = cy
 	if ground > 0:
-		if absf(spin) > 5 and dead == "": flips += int((absf(spin) - 5) / TAU) + 1; flip_dir = signf(spin)
+		if absf(spin) > 5 and turning > TOO_FAST: wild = true
+		elif dead == "" and turns() > 0: flips += turns(); flip_dir = signf(spin)
 		spin = 0; trick = false
 	else: spin += da
 	if cy > L.sink(cx): dead = "fall"

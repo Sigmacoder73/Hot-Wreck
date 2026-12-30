@@ -18,6 +18,7 @@ func _ready() -> void:
 	for i in 4:
 		var p := AudioStreamPlayer.new(); add_child(p); _players.append(p)
 	_clips.flip = _tune([880, 1175], 0.09)
+	_clips.big = _tune([880, 1175, 1397, 1760], 0.09)
 	_clips.win = _tune([523, 659, 784, 1047], 0.11)
 	var crash := PackedFloat32Array(); crash.resize(RATE / 2)
 	for i in crash.size():

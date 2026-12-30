@@ -58,6 +58,8 @@ func crates() -> void:
 	g.paint("sedan", Color("ff0000"), true); check("painting goes over a skin", g.save.skin.is_empty() and g.save.paint.sedan == "ff0000")
 	g.start(0); var s := Sim.new(g.L); for i in 40: s.step(0)
 	s.spin = TAU * 2; s.ground = 0.07; s.step(0); check("a double flip counts as two", s.flips == 2)
+	for i in [3, 4, 6]: s.flips = 0; s.spin = TAU * i; s.ground = 0.07; s.w = 0; s.step(0); check("%d turns count as %s" % [i, g.flip_name(i, 1)], s.flips == i)
+	s.flips = 0; s.spin = TAU * 3; s.ground = 0.07; s.w = 14; s.step(0); check("landing while it spins too fast does not count", s.flips == 0)
 	# petrol
 	g.start(0); check("you start with a full tank", g.fuel.left == 100.0); g.fuel.left = 30.0; g._flag_fuel = null; skip(g.L.cans[0].x - 90); g.keys.gas = true
 	for i in 120:

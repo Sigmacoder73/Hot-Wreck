@@ -80,6 +80,8 @@ Every level has a challenge. Do all of it in one run and you win a crate:
 2. On the last level of each map: do not crash, and do not go back to a flag. On the other levels a crash is fine.
 3. Land at least 2 flips. The gold **FLIP** pads make this easy: hold the gas in the air, then let go, and the car lands on its wheels. Every level has at least three.
 
+Want to show off? Keep holding on a **FLIP** pad for a double, triple, quadruple or even more. The car spins faster and faster, so let go in time: land while it still spins too fast and it does not count, or you crash.
+
 Levels 1 and 2 give 2 crates in total. The other levels give one every time.
 
 | In a crate | Chance |
@@ -128,4 +130,10 @@ To check that the two flips can be done on every level, with one car:
 
 ```
 godot --headless --path . --script res://tests/find_flips.gd -- buggy
+```
+
+To see how big a flip every car can do:
+
+```
+godot --headless --path . --script res://tests/find_big_flips.gd
 ```

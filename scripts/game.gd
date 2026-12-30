@@ -28,7 +28,7 @@ var coach: Coach   ## only there during the tutorial
 const OLD_WIN := {"sedan": 1, "classic": 3, "bike": 5, "bus": 7, "monster": 10, "super": 13}   ## before crates, beating these levels gave a car (counted from 0)
 var map := 0                              ## the map picked on the PICK A MAP screen
 var shown_car := "buggy"; var _garage_back := "maps"; var _speed := 0.0
-var flips := 0; var clean := true   ## flips landed in this run, and whether it still counts for a crate
+var flips := 0; var big := 0; var clean := true   ## flips landed in this run, and whether it still counts for a crate
 var stop := 0; var run_time := 0.0; var crashes := 0   ## the last checkpoint, the clock for the whole level, and crashes so far
 var save_path := "user://save.json"
 var _sun := DirectionalLight3D.new(); var _air := Environment.new()
@@ -200,7 +200,7 @@ func start(i: int) -> void:
 	coach = null; n = i; map = defs[i].theme; L = Level.new(defs[i], save.get("car", "buggy")); world.load_level(L); ui.start_level(i, L); restart(); world.play_intro()
 ## From the very start of the level.
 func restart() -> void:
-	_flag_fuel = null; stop = 0; run_time = 0; crashes = 0; flips = 0; clean = true
+	_flag_fuel = null; stop = 0; run_time = 0; crashes = 0; flips = 0; big = 0; clean = true
 	if coach: coach = Coach.new()
 	to_stop()
 ## The corner button. On the last level of a map, going back to a flag costs the crate. At the start line it simply begins again.
@@ -234,12 +234,16 @@ func _win() -> void:
 	store()
 	var info := "%s, %s" % [UI.clock(run_time), "new best" if run_time < old else "best " + UI.clock(old)]
 	info += ".  Crashes: %d" % crashes if crashes else ".  No crashes!"
+	if big > 1: info += "%s  Best trick: %s" % ["." if crashes else "", flip_name(big, 1).to_lower()]
 	if won_crate: info += "\nChallenge complete! You won a crate."
 	elif not room: info += "\nYou have both crates from levels 1 and 2."
 	else: info += "\nFor a crate: under %s, %s%d flips (you did %d)" % [UI.clock(crate_time), "no crashes, " if strict else "", Prizes.FLIPS, flips]
 	var last := _map_end()
 	ui.show_win("You beat it all!" if last and save.stars.size() == defs.size() else "Map complete!" if last else "Made it!", stars, info, last); sound.play("win"); show_screen("won")
 
+## What a trick is called when it lands.
+static func flip_name(count: int, dir: float) -> String:
+	return ["", "Backflip" if dir < 0 else "Front flip", "Double flip", "Triple flip", "Quadruple flip", "Quintuple flip"][count] if count < 6 else "%d flips" % count
 ## Only the last level of each map asks for a run without crashes.
 func strict_level() -> bool: return n >= 0 and n == levels_of(map)[-1]
 ## The tank is empty and the car has stopped: this run is over, from the very start.
@@ -339,7 +343,7 @@ func _drive(delta: float, gas: int) -> void:
 	while leftover >= Sim.DT:
 		leftover -= Sim.DT
 		if S.dead != "" or S.win: continue
-		var before := S.flips; var fall := S.mvy; var was := S.trick; var turned := absf(S.spin)
+		var before := S.flips; var fall := S.mvy; var was := S.trick; var turned := absf(S.spin); var count := S.turns()
 		var had := fuel.left; S.step(fuel.use(S, gas))
 		if fuel.got: sound.play("flip"); ui.fuel_pop(); for i in 10: dust.append({p = Vector2(S.x, S.y - 20), v = Vector2(randf_range(-190, 190), randf_range(-240, 40)), life = 0.4, z = randf_range(-1, 2), c = Toon.AMBER if i % 2 else Toon.RED})
 		if fuel.left < Fuel.LOW and had >= Fuel.LOW: ui.shout("Low petrol!"); sound.play("clank")
@@ -351,7 +355,9 @@ func _drive(delta: float, gas: int) -> void:
 		if S.trick and not was and flips < Prizes.FLIPS: ui.shout("Hold gas!")
 		if S.trick and gas and turned < 3.6 and absf(S.spin) >= 3.6 and flips < Prizes.FLIPS: ui.shout("Let go!")
 		if fall - S.mvy > 70: _thud(fall - S.mvy)
-		if S.flips > before: flips += S.flips - before; ui.shout("Double flip!" if S.flips - before > 1 else "Backflip!" if S.flip_dir < 0 else "Front flip!"); sound.play("flip")
+		if S.flips > before: flips += S.flips - before; big = maxi(big, S.flips - before); ui.shout(flip_name(S.flips - before, S.flip_dir) + "!"); sound.play("big" if S.flips - before > 2 else "flip")
+		elif S.wild and S.dead == "": ui.shout("Too fast!")
+		elif S.trick and S.turns() > maxi(count, 1): ui.shout("x%d" % S.turns())   # counts along while you keep spinning
 		if S.bounced and S.t - _last_boing > 0.2: _last_boing = S.t; sound.play("boing"); shake = maxf(shake, 3)
 		if S.dead == "fall" and L.theme >= 2: _splash()
 		if S.dead == "" and stop < L.stops.size() - 1 and S.x > L.stops[stop + 1].x: stop += 1; _flag_fuel = Fuel.new(L, fuel); ui.set_progress(L, stop); ui.shout(("Trick pad!" if coach else "Trick pads!") if stop == L.stops.size() - 1 else "Trick pad!" if L.tricks.any(func(p): return p.x > L.stops[stop].x and p.x < L.stops[stop + 1].x) else "Checkpoint!"); sound.play("flip")
