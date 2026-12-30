@@ -254,7 +254,7 @@ func _make_pools() -> void:
 	for i in range(L.poly_at(x0 / K), L.polys.size() - 1):
 		var a := L.polys[i][-1]; var b := L.polys[i + 1][0]
 		if a.x * K >= x1: break
-		if a.x * K < x0: continue
+		if a.x * K < x0 or L.linked(i + 1): continue   # a trapdoor is not a pool
 		var h := -L.water((a.x + b.x) / 2) * K; var l := a.x * K; var r := b.x * K; var w := r - l; var low := minf(sea + 4.75, h - 1.5); _pools.append(Vector3(a.x, b.x, h))
 		_liquid(["2fa8e0", "4fc3f2", "86dcfa", "f4fdff"], Vector2(w, 7.0), Vector3((l + r) / 2, h, -1.5), false, 0.5, 0.7)
 		var xs := PackedFloat32Array(); var top := PackedFloat32Array(); var foam := top.duplicate(); var mid := top.duplicate(); var bottom := top.duplicate(); var n := maxi(4, int(w / 0.25))
@@ -290,7 +290,7 @@ func _ship() -> void:
 	var a := L.polys[0][0].x * K - 5; var b := L.polys[-1][-1].x * K; var v := Toon.new(); _make_pools()
 	for i in range(maxi(0, ceili((x0 - a - 4) / 2.6)), ceili((minf(x1, b + 6) - a - 4) / 2.6)):  # portholes
 		var px := a + 4 + i * 2.6
-		var y := -2.7; var roof := minf(road((px - 1) / K), minf(road(px / K), road((px + 1) / K))) - 3.6; var deep := -INF if over(px / K) else INF
+		var y := -2.7; var hold := L.fork_at(px / K); var roof := -maxf(Level.y_on(hold.line, (px - 1) / K), Level.y_on(hold.line, (px + 1) / K)) * K - 3.6 if hold else minf(road((px - 1) / K), minf(road(px / K), road((px + 1) / K))) - 3.6; var deep := -INF if over(px / K) or hold else INF
 		while y > maxf(sea + 1.5, deep):
 			y -= 1.7
 			if y > roof or absf(y - sea - 5.3) < 0.9: continue

@@ -105,7 +105,7 @@ func _init() -> void:
 		var goal := L.stops[k + 1].x if k < L.stops.size() - 1 else L.finish_x; var got: Array = []
 		can = Vector2(INF, 0); fork = {}
 		if way: for f in L.forks: if f.x0 > L.stops[k].x and f.x0 < goal: fork = f
-		if a.size() < 4: for c in L.cans: if c.x > L.stops[k].x and c.x < goal and absf(c.y - L.road_y(c.x)) < 60: can = c
+		if a.size() < 4: for c in L.cans: if can.x == INF and c.x > L.stops[k].x and c.x < goal and absf(c.y - L.road_y(c.x)) < 60: can = c
 		if a.size() < 4 and way == "under" and fork: can = L.cans[fork.can]
 		if L.movers.any(func(m): return m.k == "platform" and m.x > L.stops[k].x and m.x < goal): got = ride(k, goal)
 		if fork: got = calm(k, goal)

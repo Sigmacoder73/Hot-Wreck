@@ -83,7 +83,9 @@ func crates() -> void:
 		await shot("over" if fast else "under")
 	g.fuel.left = 30; var dy: float = g.L.cans[fork.can].y + 10 - g.S.y; var dx: float = g.L.cans[fork.can].x - g.S.x; for j in 4: g.S.px[j] += dx; g.S.py[j] += dy
 	await wait(0.15); check("the can in the cave fills the tank", g.fuel.left > 85); g.keys.gas = false; check("you only get the can on your own road", not g.fuel.taken.has(range(g.L.cans.size()).filter(func(i): return i != fork.can and g.L.cans[i].x > fork.x0 and g.L.cans[i].x < fork.x1).front() if range(g.L.cans.size()).any(func(i): return i != fork.can and g.L.cans[i].x > fork.x0 and g.L.cans[i].x < fork.x1) else -1))
-	check("12 levels have a fork, none on the ship", g.defs.filter(func(d): return d.has("forks")).size() == 12 and g.defs.slice(24).all(func(d): return not d.has("forks")))
+	check("every level has at least 2 undergrounds", g.defs.all(func(d): return Level.new(d).forks.size() >= 2))
+	var ship := Level.new(g.defs[25]); check("no pool under a trapdoor on the ship, and still one in every gap", ship.forks.all(func(f): return ship.water(f.x0 + 100) == INF and ship.water(f.x1 - 100) == INF) and range(ship.polys.size() - 1).any(func(i): return ship.water(ship.polys[i][-1].x + 5) < INF))
+	check("a full tank is empty after 15 to 17 seconds of gas", 100.0 / Fuel.GAS > 15 and 100.0 / Fuel.GAS < 17)
 	# petrol
 	g.start(0); check("you start with a full tank", g.fuel.left == 100.0); g.fuel.left = 30.0; g._flag_fuel = null; skip(g.L.cans[0].x - 90); g.keys.gas = true
 	for i in 120:
@@ -240,11 +242,11 @@ func run() -> void:
 	check("yesterday's save: Earth stays finished, Snow is open, Lava Falls is locked", g.map_done(0) and g.map_open(1) and not g.map_open(2) and g.save.stars[9] == 3 and g.save.stars[7] == 2)
 	check("it keeps earned cars and paint, not the ones from the testing button", g.owns("sedan") and g.owns("classic") and not g.owns("super") and g.save.car == "buggy" and g.save.paint.has("buggy"))
 	f = FileAccess.open(g.save_path, FileAccess.WRITE); f.store_string(JSON.stringify({levels = 5, open = 1, best = {"2": 100.0, "4": 300.0, "5": 25.0}, stars = {"0": 3, "1": 2, "2": 1, "3": 2, "4": 3, "5": 2}, cars = ["sedan"], car = "sedan", crates = 2})); f.close(); g.save.stars = {}; g.save.best = {}; g.load_save()
-	check("a save with 5 levels a map moves to 8: stars, times, cars and crates stay", g.save.best == {8: 25.0} and g.save.stars[7] == 3 and g.save.stars[2] == 1 and g.map_done(0) and g.map_open(1) and g.is_open(9) and not g.is_open(10) and g.save.cars == ["sedan"] and g.save.crates == 2)
+	check("a save with 5 levels a map moves to 8: stars, times, cars and crates stay", g.save.best.is_empty() and g.save.stars[7] == 3 and g.save.stars[2] == 1 and g.map_done(0) and g.map_open(1) and g.is_open(9) and not g.is_open(10) and g.save.cars == ["sedan"] and g.save.crates == 2)
 	check("levels finished before there were coins still pay (%d)" % g.save.coins, g.save.coins > 0)
 	f = FileAccess.open(g.save_path, FileAccess.WRITE); f.store_string(JSON.stringify({levels = 6, best = {"0": 30.0, "1": 70.0}, stars = {"0": 3, "1": 2}, tutorial = false, coins = 77})); f.close(); var old_save: Dictionary = g.save.duplicate(true); g.save.best = {}; g.save.stars = {}; g.load_save()
-	check("levels that got a fork start their best time again, stars and coins stay", g.save.best == {0: 30.0} and g.save.stars.size() == 2 and int(g.save.stars[1]) == 2 and g.save.coins == 77); g.save = old_save; g.store()
-	check("but it plays the tutorial once", not g.save.tutorial); g.store(); g.load_save(); check("and moves only once", g.save.best == {8: 25.0})
+	check("the longer levels start their best times again, stars and coins stay", g.save.best.is_empty() and g.save.stars.size() == 2 and int(g.save.stars[1]) == 2 and g.save.coins == 77); g.save = old_save; g.store()
+	check("but it plays the tutorial once", not g.save.tutorial); g.store(); g.load_save(); g.save.best = {2: 50.0}; g.store(); g.load_save(); check("and moves only once", g.save.best == {2: 50.0})
 	# nothing may float: no gap of any level may have a tree or a sign standing in it
 	var bad := 0
 	for d in g.defs:

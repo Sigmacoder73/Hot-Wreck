@@ -3,6 +3,7 @@ extends SceneTree
 ## The runs were found by find_win.gd. Search again after changing a car or a level.
 ## Run: godot --headless --path . --script res://tests/test_levels.gd
 ## For cars with 3 speed upgrades, add  -- +3  at the end. Those runs have names like buggy+3.
+## For some levels only, add them like this:  -- only=3,12  (before +3).
 ## Where the road forks, it drives the whole level twice: once over the top and once through the caves.
 ## It uses every processor core and takes two or three minutes.
 var defs := Levels.all(); var cars: Array = Level.CARS.keys(); var runs: Dictionary; var found := {}; var lock := Mutex.new(); var up := 0
@@ -35,19 +36,21 @@ func ask(job: int) -> void:
 func _init() -> void:
 	runs = JSON.parse_string(FileAccess.get_file_as_string("res://tests/winning_runs.json")); var bad := 0; var head := "  "; var a := OS.get_cmdline_user_args()
 	if a.size() and a[-1].begins_with("+"): up = int(a[-1]); a.resize(a.size() - 1)
-	if a.size(): replay(int(a[0])); quit(); return
-	var threads: Array[Thread] = []; var next := [defs.size() * cars.size()]   # long levels are at the end, so they start first
+	var only := Array(a[0].trim_prefix("only=").split(",")).map(func(q): return int(q) - 1) if a.size() and a[0].begins_with("only=") else range(defs.size())
+	if a.size() and not a[0].begins_with("only="): replay(int(a[0])); quit(); return
+	var list: Array = []; for n in only: for c in cars.size(): list.append(n * cars.size() + c)
+	var threads: Array[Thread] = []; var next := [list.size()]   # long levels are at the end, so they start first
 	for i in maxi(1, OS.get_processor_count() - 2):
 		var th := Thread.new(); threads.append(th); th.start(func():
 			while true:
-				lock.lock(); next[0] -= 1; var job: int = next[0]; lock.unlock()
-				if job < 0: return
-				ask(job))
+				lock.lock(); next[0] -= 1; var k: int = next[0]; lock.unlock()
+				if k < 0: return
+				ask(list[k]))
 	for th in threads: th.wait_to_finish()
 	print("minutes for a clean run")
 	for id: String in cars: head += "%9s" % id
 	print(head + "  stretches")
-	for n in defs.size():
+	for n: int in only:
 		var line := "%2d" % (n + 1)
 		for c in cars.size():
 			var r: Dictionary = found[n * cars.size() + c]; bad += r.failed.size()
@@ -59,5 +62,5 @@ func _init() -> void:
 	if bad:  # a list for find_win.gd: level, car, stretches
 		var f := FileAccess.open("user://to_find.txt", FileAccess.WRITE)
 		for j in found: for k in (found[j].failed + found[j].missed if found[j].dry else found[j].failed): f.store_line("%d %s %d %s" % [j / cars.size() + 1, cars[j % cars.size()] + ("+%d" % up if up else ""), int(k), str(k).get_slice("/", 1) if "/" in str(k) else ""])
-	print("ALL %d LEVELS PASS WITH ALL %d CARS" % [defs.size(), cars.size()] if bad == 0 else "%d RUNS FAILED" % bad)
+	print("ALL %d LEVELS PASS WITH ALL %d CARS" % [only.size(), cars.size()] if bad == 0 else "%d RUNS FAILED" % bad)
 	quit(1 if bad else 0)

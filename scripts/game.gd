@@ -22,7 +22,7 @@ var bits: Array[Dictionary] = []
 var dust: Array[Dictionary] = []
 var keys := {gas = false, brake = false}
 var touches := {}                         ## finger number -> "gas" or "brake"
-const LEVELS_VERSION := 7                  ## goes up when the levels change so much that old times mean nothing
+const LEVELS_VERSION := 8                  ## goes up when the levels change so much that old times mean nothing
 var save := {levels = LEVELS_VERSION, open = 1, best = {}, stars = {}, mute = false, car = "buggy", all_cars = false, loved = [], paint = {}, cars = [], skins = [], skin = {}, crates = 0, early = 0, tutorial = false, coins = 0, upgrades = {}}
 var coach: Coach   ## only there during the tutorial
 const OLD_WIN := {"sedan": 1, "classic": 3, "bike": 5, "bus": 7, "monster": 10, "super": 13}   ## before crates, beating these levels gave a car (counted from 0)
@@ -86,7 +86,7 @@ func load_save() -> void:
 		for m in Maps.NAMES.size(): if place.all(func(i): return save.stars.has(m * 8 + i)): for i in [2, 4, 6]: save.stars[m * 8 + i] = 1
 		if version > 3 and save.open >= 20: save.open = defs.size()
 	if version < 4: for m in Maps.NAMES.size(): if map_done(m) and not owns(map_car(m)): save.cars.append(map_car(m))
-	if version < 7: for i in defs.size(): if defs[i].has("forks"): save.best.erase(i)   # these levels got a choice of roads and are longer now. The stars stay
+	if version < 8: save.best = {}   # every level got two or more underground roads and is longer now. The stars stay
 	save.upgrades = {}
 	if d.get("upgrades") is Dictionary: for id in d.upgrades: if Level.CARS.has(id): save.upgrades[id] = clampi(int(d.upgrades[id]), 0, Level.UPGRADES)
 	if d.has("coins"): save.coins = maxi(0, int(d.coins))

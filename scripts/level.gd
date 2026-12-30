@@ -101,10 +101,11 @@ func _init(def: Dictionary, with_car := "buggy", up := 0) -> void:
 		for c in range(floori((minf(s.x1, s.x2) - 40) / 150), floori((maxf(s.x1, s.x2) + 40) / 150) + 1):
 			if not grid.has(c): grid[c] = [] as Array[Seg]
 			grid[c].append(s)
-	_put_cans(def.get("cans_from", 1))
+	_put_cans(def.get("cans_from", 0), def.get("more_cans", []))
 
-## PETROL: a can in every stretch after the first, on the longest flat run-up, where cars drive instead of fly, and one high above every trick pad, for cars that hit it with some speed.
-func _put_cans(from: int) -> void:
+## PETROL: a can in every stretch, on the longest flat run-up, where cars drive instead of fly, and one high above every trick pad, for cars that hit it with some speed.
+const FAR := 7500.0
+func _put_cans(from: int, more: Array) -> void:
 	for k in range(from, stops.size()):
 		var a := stops[k].x + 120; var b := (stops[k + 1].x if k < stops.size() - 1 else finish_x) - 120; var best := INF; var at := 0.0; var x := a
 		while x < b:
@@ -115,6 +116,10 @@ func _put_cans(from: int) -> void:
 			x += 40
 		if best == INF: at = stops[k].x + 45   # no good spot: right after the flag
 		cans.append(Vector2(at, road_y(at) - 34))
+	for k in range(1, cans.size()):   # a long way without one? Then there is an extra can at the flag
+		var x := stops[k + from].x + 45
+		if cans[k].x - cans[k - 1].x > FAR and cans[k].x - x > 600: cans.append(Vector2(x, road_y(x) - 34))
+	for k: int in more: var x := stops[k - 1].x + 45; cans.append(Vector2(x, road_y(x) - 34))   # and where the level asks for one
 	for p in tricks:
 		var up := 610.0 * sqrt(gravity / GRAVITY); cans.append(Vector2(p.x + 40 + Sim.TRICK_SPEED * up / gravity, p.y - up * up / 2 / gravity - 20))
 	for f in forks: f.can = cans.size(); cans.append(Vector2(f.can_x, y_on(f.line, f.can_x) - 34))   # and one in every cave
@@ -181,11 +186,11 @@ func sink(at: float) -> float:
 	var d: float = _deep.get(floori(at / 150), kill_y - 520) + 520
 	return minf(d, kill_y - 348) if theme == 2 else minf(d, water(at) + 12) if theme == 3 else d
 
-## Height of the pool water under this spot (cruise ship only). Every gap in the deck is a pool.
+## Height of the pool water under this spot (cruise ship only). Every gap in the deck is a pool, but not a trapdoor.
 func water(at: float) -> float:
 	if theme == 3:
 		var i := poly_at(at)
-		if i < polys.size() - 1 and at > polys[i][-1].x: return maxf(polys[i][-1].y, polys[i + 1][0].y) + 38
+		if i < polys.size() - 1 and at > polys[i][-1].x and not linked(i + 1): return maxf(polys[i][-1].y, polys[i + 1][0].y) + 38
 	return INF
 
 func _seg(a: float, b: float, c: float, d: float) -> void:

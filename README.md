@@ -7,12 +7,12 @@ A 3D cartoon stunt driving game. Jump the gaps, dodge the hammers, and try to la
 ![The Hot Wreck main screen](docs/home.jpg)
 
 - **4 maps:** Earth, Snow, Lava Falls and a Cruise Ship
-- **32 levels** with checkpoints, from 30 seconds to over 5 minutes long
+- **32 levels** with checkpoints, from 50 seconds to 6 minutes long
 - A short tutorial that teaches the pedals, petrol and flips
 - **7 cars** to earn, each with its own speed and feel
 - **3 skins** to find in prize crates: Blaze, Frozen and Galaxy
 - **Coins** for flips, wins and crates, and speed upgrades to spend them on
-- **Two roads** in 12 levels: stay on top or drop into a cave full of buried secrets
+- **Two roads** in every level, at least twice: stay on top or go underground, past buried secrets
 - A petrol tank to keep filled
 - Low gravity, big jumps and plenty of crashes
 
@@ -40,7 +40,7 @@ There are only two pedals. Get to the end of the level without wrecking your car
 
 ## The maps
 
-Finish all eight levels of a map to open the next one. They get longer as you go: 0:30, 1:00, 1:30, 2:00, 2:30, 3:00, 3:30 and then 5 to 6 minutes.
+Finish all eight levels of a map to open the next one. They get longer as you go: 0:50, 1:30, 2:00, 2:30, 3:00, 3:45, 4:00 and then 6 minutes.
 
 | Earth | Snow |
 |---|---|
@@ -68,12 +68,12 @@ Finish all eight levels of a map to open the next one. They get longer as you go
 
 ## Two roads: over or under
 
-Levels 2, 4, 6 and 8 of Earth, Snow and Lava Falls have a striped trapdoor in the road. Level 8 of each map has two.
+Every level has at least two striped trapdoors in the road, and the long ones have three or four. On the Cruise Ship they lead below deck.
 
 - **Fast** (60 km/h or more): the trapdoor stays shut and you drive over the top.
 - **Slow**: it slides open and you roll down into the cave.
 
-Both roads meet again, and each has its own petrol can. The soil of these levels is full of buried things: treasure chests, skeletons, UFOs, dinosaur skulls and more. They are drawn in `scripts/buried.gd`.
+Both roads meet again, and each has its own petrol can. The soil is full of buried things: treasure chests, skeletons, UFOs, dinosaur skulls and more. They are drawn in `scripts/buried.gd`.
 
 To add a fork to a level, put `forks = {3: 0}` in `scripts/levels.gd`. That means after stretch 3, with cave shape 0 (there are three). `tests/find_forks.gd` drives into every shape at every speed.
 

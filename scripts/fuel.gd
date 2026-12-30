@@ -4,8 +4,8 @@ extends RefCounted
 ## When it is empty the gas pedal stops working, and game.gd ends the run once the car has rolled to a stop.
 
 const FULL := 100.0
-const GAS := 5.0       ## used each second with the gas pressed (bigger = harder)
-const IDLE := 0.8      ## used each second without gas
+const GAS := 6.2       ## used each second with the gas pressed (bigger = harder)
+const IDLE := 1.0      ## used each second without gas
 const CAN := 65.0      ## how much one can gives
 const LOW := 25.0      ## from here the meter flashes
 

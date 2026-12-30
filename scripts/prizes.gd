@@ -8,7 +8,7 @@ const SKINS := {
 	"galaxy": {name = "Galaxy", rarity = "Very rare", chance = 5, kind = 2, bits = [Color("b04bff"), Color("2a1a66")], color = Color("8a45e6")},
 }
 const FLIPS := 2            ## flips you must land for a crate
-const TIME := 1.35          ## times par: the slowest run that still earns a crate, the same time as three stars
+const TIME := 1.15          ## times par: the slowest run that still earns a crate, the same time as three stars
 const EARLY_LEVELS := 2     ## levels 1 and 2 are easy, so together they give ...
 const EARLY_CRATES := 2     ## ... only this many crates
 

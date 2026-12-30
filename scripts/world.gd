@@ -163,13 +163,13 @@ func _ground(x0: float, x1: float) -> Toon:
 				v.disc(o, (s + 2.4) * K, (s * 0.7 + 2.4) * K, Toon.INK if not hot else Color("a82a10"), 14); v.disc(o + Vector3(0, 0, 0.02), s * K, s * 0.7 * K, Color("ff8a24") if hot else side.lightened(0.22), 14); v.disc(o + Vector3(-s * 0.3 * K, s * 0.22 * K, 0.04), s * 0.35 * K, s * 0.2 * K, Color("ffd75a") if hot else side.lightened(0.42), 8)
 				x += 38 + h % 70
 	for f in L.forks: if f.x1 > x0 and f.x0 < x1: _cave(v, f, x0, x1, layers, side, top_c)
-	if L.forks: _bury(v, x0, x1, side)
+	if L.forks and not ship: _bury(v, x0, x1, side)
 	return v
 
 ## A cave: its floor, the soil below, and a dark wall behind it full of things that got buried long ago.
 func _cave(v: Toon, f: Dictionary, x0: float, x1: float, layers: Callable, side: Color, top_c: Color) -> void:
-	var line: PackedVector2Array = f.line; var look: Dictionary = Maps.LOOK[L.theme]; var y0: float = line[0].y; var x := maxf(f.x0, floorf(x0 / 8) * 8); var wall: Color = [side.darkened(0.4), side.darkened(0.44), side.lightened(0.04), side][L.theme]
-	var path := side.lightened(0.16); var old: Array = []
+	var line: PackedVector2Array = f.line; var look: Dictionary = Maps.LOOK[L.theme]; var y0: float = line[0].y; var x := maxf(f.x0, floorf(x0 / 8) * 8); var wall: Color = [side.darkened(0.4), side.darkened(0.44), side.lightened(0.04), Color("3f5f86")][L.theme]
+	var path := side.lightened(0.16) if L.theme < 3 else Color("8fa3bd"); var old: Array = []
 	while true:
 		x = minf(x, f.x1); var y := Level.y_on(line, x); var up := Vector2(16, Level.y_on(line, x + 8) - Level.y_on(line, x - 8)).normalized(); var n := Vector3(up.y, up.x, 0)
 		var deep := clampf((y - y0) / 200, 0, 1); var land: float = L.land_y(x)
@@ -177,7 +177,7 @@ func _cave(v: Toon, f: Dictionary, x0: float, x1: float, layers: Callable, side:
 			var road_c := top_c.lerp(path.darkened(0.06 if posmod(floori(x / 70), 2) else 0.0), deep)
 			var a := at(old[0], old[1]); var b := at(x, y); var norms := PackedVector3Array([old[2], n]); var z := func(p: Vector3, d: float) -> Vector3: return Vector3(p.x, p.y, d)
 			v.sheet(PackedVector3Array([z.call(a, Z_FRONT), z.call(b, Z_FRONT)]), PackedVector3Array([z.call(a, 1.3), z.call(b, 1.3)]), norms, Color(look.edge).lerp(path.lightened(0.2), deep)); v.sheet(PackedVector3Array([z.call(a, 1.3), z.call(b, 1.3)]), PackedVector3Array([z.call(a, Z_BACK), z.call(b, Z_BACK)]), norms, road_c)
-			var xs := PackedFloat32Array([a.x, b.x]); var la: Array = layers.call(old[0]); var lb: Array = layers.call(x); var paint := [Color(look.lip).lerp(path.darkened(0.12), deep), Toon.INK, side, side.darkened(0.16), side.darkened(0.34)]
+			var xs := PackedFloat32Array([a.x, b.x]); var la: Array = layers.call(old[0]); var lb: Array = layers.call(x); var paint := [Color(look.lip).lerp(path.darkened(0.12), deep), Toon.INK, side, side.darkened(0.16), side.darkened(0.34) if L.theme < 3 else side]
 			for r in 5: v.strip(xs, PackedFloat32Array([a.y - la[r] * K, b.y - lb[r] * K]), PackedFloat32Array([a.y - la[r + 1] * K, b.y - lb[r + 1] * K]), Z_FRONT, paint[r])
 			var ta: float = -(old[3] + 6) * K; var tb: float = -(land + 6) * K; var band := func(p: Vector3, t: float, k: float) -> float: return lerpf(p.y, t, k + sin(p.x * 0.45 + k * 9) * 0.03)
 			v.strip(xs, PackedFloat32Array([ta, tb]), PackedFloat32Array([band.call(a, ta, 0.62), band.call(b, tb, 0.62)]), Z_BACK + 0.02, wall.darkened(0.12)); v.strip(xs, PackedFloat32Array([band.call(a, ta, 0.62), band.call(b, tb, 0.62)]), PackedFloat32Array([band.call(a, ta, 0.2), band.call(b, tb, 0.2)]), Z_BACK + 0.02, wall); v.strip(xs, PackedFloat32Array([band.call(a, ta, 0.2), band.call(b, tb, 0.2)]), PackedFloat32Array([a.y - 0.2, b.y - 0.2]), Z_BACK + 0.02, wall.lightened(0.07))
@@ -190,8 +190,14 @@ func _cave(v: Toon, f: Dictionary, x0: float, x1: float, layers: Callable, side:
 			var floor_y := Level.y_on(line, at_x); var roof := L.road_y(at_x) + Level.ROOF; var h := absi(hash(i * 31 + int(f.x0))); var what: String = _pick(int(f.x0), i)
 			Buried.draw(v, what, at(at_x, lerpf(floor_y, roof, 0.56), Z_BACK + 0.06), 2.5 if what in ["skeleton", "alien"] else 2.9, wall.darkened(0.62), wall, ((h % 100) / 100.0 - 0.5) * 0.7)
 		at_x += 330; i += 1
+	if L.theme == 3:   # below deck: steel beams with bolts
+		for k in int((f.x1 - f.x0) / 330):
+			var bx: float = f.x0 + 725 + k * 330
+			if bx < x0 or bx >= x1 or bx > f.x1 - 560: continue
+			var foot := -Level.y_on(line, bx) * K; var head := -(L.road_y(bx) + Level.ROOF) * K; v.block(Vector3(bx * K - 0.4, foot, Z_BACK + 0.05), Vector3(bx * K + 0.4, head, Z_BACK + 0.4), wall.lightened(0.2), 0.06)
+			for h in int((head - foot) / 1.6): v.disc(Vector3(bx * K, foot + 0.8 + h * 1.6, Z_BACK + 0.45), 0.13, 0.13, wall.darkened(0.45), 8)
 	# drips of rock under the roof
-	for k in int((f.x1 - f.x0) / 90):
+	for k in int((f.x1 - f.x0) / 90) if L.theme < 3 else 0:   # not on the ship
 		var sx: float = f.roof[0].x + 120 + k * 90 + absi(hash(k * 17)) % 50
 		if sx < x0 or sx >= x1 or sx > f.roof[-1].x - 40: continue
 		var len := 0.7 + absi(hash(k * 29)) % 10 * 0.12; var top := at(sx, L.road_y(sx) + Level.ROOF - 3, -1.0 - absi(hash(k * 13)) % 25 * 0.1)
@@ -210,7 +216,7 @@ func _bury(v: Toon, x0: float, x1: float, side: Color) -> void:
 		x += 420 + h % 260
 ## Lanterns on the cave wall, so you can see where you drive.
 func _add_lamps(f: Dictionary, a: float, b: float, home: Maps) -> void:
-	var c: Color = [Color("ffc65a"), Color("8fe6ff"), Color("ff8a3a"), Color.WHITE][L.theme]; var x: float = f.x0 + 395
+	var c: Color = [Color("ffc65a"), Color("8fe6ff"), Color("ff8a3a"), Color("ffe9a0")][L.theme]; var x: float = f.x0 + 395
 	while x < f.x1 - 420:
 		if x >= a and x < b:
 			var p := at(x, L.road_y(x) + Level.ROOF + 34, -3.4); home.add_child(Toon.part(Toon.new().block(p + Vector3(-0.07, 0.4, -0.07), p + Vector3(0.07, 1.8, 0.07), Toon.DARK, 0.03).block(p + Vector3(-0.42, 0.42, -0.42), p + Vector3(0.42, 0.62, 0.42), Toon.DARK, 0.05).block(p + Vector3(-0.42, -0.62, -0.42), p + Vector3(0.42, -0.45, 0.42), Toon.DARK, 0.05).finish()))
