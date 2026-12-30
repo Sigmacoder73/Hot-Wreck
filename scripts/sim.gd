@@ -122,6 +122,8 @@ func step(gas: int) -> void:
 		if left > PI * 1.5: left -= TAU
 		al = clampf(36 * left * way - 12 * w, -CATCH * grip, CATCH * grip) * DT
 	elif air and trick: al = -gas * TRICK_TILT * (1.8 if absf(spin) > TAU else 1.0) * DT
+	if air:   # rolling down into a cave the car keeps itself steady, nose a little down, whatever the pedals do
+		for f in L.forks: if s[f.i] and x > f.x0 - 60 and x < f.x0 + 640 and y > f.lid.y1 - 40: al = clampf(30 * (0.35 - a) - 9 * w, -CATCH, CATCH) * DT
 	var top := TRICK_FAST if trick and absf(spin) > TAU else TRICK_SPIN if trick or absf(spin) > PI else MAX_SPIN
 	var can_spin := absf(w) < top or signf(al) != signf(w)
 	var damp := 1.2 * DT if air and gas == 0 else 0.0
@@ -144,6 +146,12 @@ func step(gas: int) -> void:
 	var movers: Array[Dictionary] = []; movers.append_array(L.mgrid.get(floori(cx / 600), []))
 	for m in movers:
 		if absf((m.x + m.w / 2 if m.k == "crumble" else m.x) - cx) < 420: _mover_segs(m, near)
+	for f in L.forks:   # trapdoors: slow down in front of one and it opens. Once you are on it, it stays as it is
+		if cx < f.x0 - 320 or cx > f.x0 + Level.HOLE + 200: continue
+		if cx < f.x0 - 90 and ground > 0:
+			if not s[f.i] and ux < Level.HATCH_SPEED: s[f.i] = t
+			elif s[f.i] and ux > Level.HATCH_SPEED + 30: s[f.i] = 0.0   # fast again: it shuts
+		if not s[f.i]: near.append(f.lid)
 	# for each point, keep only the pieces it could touch in this step
 	var close: Array = []
 	for i in 4:
@@ -187,7 +195,8 @@ func step(gas: int) -> void:
 			if i < 2: wheel[i] += ((gas * vmax if gas else mvx) / c.r) * DT
 			continue
 		if i > 1:
-			dead = "roof"; continue
+			if not q.soft: dead = "roof"
+			continue
 		kick = maxf(kick, q.bounce); gold = gold or q.trick
 		var tx := -hny[i]; var ty := hnx[i]; var sx := q.vx; var sy := q.vy; var m := q.mover
 		if q.w:

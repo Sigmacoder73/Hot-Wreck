@@ -28,6 +28,7 @@ static func tuned(id: String, up: int) -> Dictionary:
 
 class Seg:
 	var x1: float; var y1: float; var x2: float; var y2: float
+	var soft := false   ## the underside of a cave roof: bumping your head there does not wreck the car
 	var mu := 1.0; var boost := false; var bounce := 0.0; var trick := false; var vx := 0.0; var vy := 0.0; var w := 0.0
 	var mover: Dictionary = {}
 	func _init(a: float, b: float, c: float, d: float) -> void:
@@ -50,6 +51,7 @@ var bouncers: Array[Vector3] = []
 var cans: Array[Vector2] = []      ## petrol cans
 var can_grid := {}
 var tricks: Array[Vector3] = []    ## gold trick pads
+var forks: Array[Dictionary] = []  ## places where the road splits: over the top, or through a cave (see fork)
 var stops: Array[Vector2] = []     ## checkpoints. The first one is the start line
 var mgrid := {}; var hgrid := {}   ## moving parts and dangers, sorted by place
 var _deep := {}; var _starts := PackedFloat32Array()
@@ -83,9 +85,12 @@ func _init(def: Dictionary, with_car := "buggy", up := 0) -> void:
 	kill_y = -INF
 	for p in polys:
 		for q in p: kill_y = maxf(kill_y, q.y)
+	for f in forks:
+		for q in f.line: kill_y = maxf(kill_y, q.y)
 	kill_y += 520
-	for p in polys:
-		_starts.append(p[0].x)
+	for p in polys: _starts.append(p[0].x)
+	var lines: Array[PackedVector2Array] = polys.duplicate(); for f in forks: lines.append(f.line)
+	for p in lines:
 		for i in p.size():
 			var q := p[i]; var q0 := p[maxi(i - 1, 0)]
 			for c in range(floori(q0.x / 150) - 3, floori(q.x / 150) + 4): _deep[c] = maxf(_deep.get(c, -INF), q.y)
@@ -112,6 +117,7 @@ func _put_cans(from: int) -> void:
 		cans.append(Vector2(at, road_y(at) - 34))
 	for p in tricks:
 		var up := 610.0 * sqrt(gravity / GRAVITY); cans.append(Vector2(p.x + 40 + Sim.TRICK_SPEED * up / gravity, p.y - up * up / 2 / gravity - 20))
+	for f in forks: f.can = cans.size(); cans.append(Vector2(f.can_x, y_on(f.line, f.can_x) - 34))   # and one in every cave
 	for i in cans.size():
 		for c in range(floori((cans[i].x - 150) / 300), floori((cans[i].x + 150) / 300) + 1):
 			if not can_grid.has(c): can_grid[c] = []
@@ -135,11 +141,12 @@ static func rooms_of(def: Dictionary) -> Array:
 	var out := []; var many := spots(def); var size: int = def.rooms.size()
 	for i in size:
 		out.append(def.rooms[i])
+		if def.get("forks", {}).has(i + 1): out.append(fork_spot.bind(def.forks[i + 1]))
 		for k in many: if i == size * (k + 1) / (many + 1) - (1 if size > 3 else 0): out.append(trick_spot)
 	return out + [trick_finish]
 const SPOT_TIME := 5.0; const TRICK_TIME := 8.5   ## seconds a good driver needs for one pad, and for the last two
 ## A good time for a level. Slow cars get more.
-static func par_of(def: Dictionary, with_car: String) -> float: return (def.par + (TRICK_TIME + SPOT_TIME * spots(def) if def.get("tricks", true) else 0.0)) * maxf(1, 110.0 / kmh(with_car))
+static func par_of(def: Dictionary, with_car: String) -> float: return (def.par + FORK_TIME * def.get("forks", {}).size() + (TRICK_TIME + SPOT_TIME * spots(def) if def.get("tricks", true) else 0.0)) * maxf(1, 110.0 / kmh(with_car))
 func _place(into: Dictionary, what: Dictionary, x: float) -> void:
 	for c in range(floori((x - 600) / 600), floori((x + 600) / 600) + 1):
 		if not into.has(c): into[c] = [] as Array[Dictionary]
@@ -147,8 +154,9 @@ func _place(into: Dictionary, what: Dictionary, x: float) -> void:
 ## Which stretch of solid road starts at or before this spot?
 func poly_at(at: float) -> int: return maxi(0, _starts.bsearch(at, false) - 1)
 ## Road height at any spot. Over a gap it is the height of the edge before the gap.
-func road_y(at: float) -> float:
-	var p := polys[poly_at(at)]; var lo := 0; var hi := p.size() - 1
+func road_y(at: float) -> float: return y_on(polys[poly_at(at)], at)
+static func y_on(p: PackedVector2Array, at: float) -> float:
+	var lo := 0; var hi := p.size() - 1
 	if at <= p[0].x: return p[0].y
 	if at >= p[hi].x: return p[hi].y
 	while hi - lo > 1:
@@ -156,6 +164,17 @@ func road_y(at: float) -> float:
 		if p[mid].x <= at: lo = mid
 		else: hi = mid
 	return lerpf(p[lo].y, p[hi].y, clampf((at - p[lo].x) / maxf(p[hi].x - p[lo].x, 0.001), 0, 1))
+## Does this piece of road follow the one before it through a fork, with a cave under the hole instead of a drop?
+func linked(i: int) -> bool: return forks.any(func(f): return i == f.deck or i == f.deck + 1)
+## Height of the land beside the road. It runs on across the holes of a fork.
+func land_y(at: float) -> float:
+	var i := poly_at(at)
+	if i < polys.size() - 1 and at > polys[i][-1].x and linked(i + 1): var a := polys[i][-1]; var b := polys[i + 1][0]; return lerpf(a.y, b.y, (at - a.x) / (b.x - a.x))
+	return road_y(at)
+## The fork whose cave is under this spot, or an empty one.
+func fork_at(at: float) -> Dictionary:
+	for f in forks: if at > f.x0 and at < f.x1: return f
+	return {}
 func low(at: float) -> float: return _deep.get(floori(at / 150), kill_y - 520)
 ## The lowest the car can be here before it counts as a fall, or lands in water or lava.
 func sink(at: float) -> float:
@@ -228,6 +247,36 @@ func bounce(length := 120.0, power := 420.0) -> Level:
 func trick() -> Level:
 	_trick = true; _bounce = 610.0 * sqrt(gravity / GRAVITY); tricks.append(Vector3(_x, _y, 150))
 	_to(_x + 150, _y); _bounce = 0.0; _trick = false; return self
+
+## FORKS: a trapdoor in the road. Drive over it fast and it stays shut. Slow down in front of it and it opens (speed up again and it shuts), and you roll into the cave.
+## Both roads meet again at the end.
+const FORK_TIME := 9.0                          ## seconds a good driver needs for one
+const HATCH_SPEED := 60 / KMH                   ## slower than this opens the trapdoor (the first number is km/h)
+const HOLE := 380.0; const HOLE_OUT := 250.0    ## how wide the trapdoor and the way out are
+const DOWN := 340.0                             ## how deep the cave is
+const ROOF := 70.0                              ## how thick the ground above the cave is
+## kind picks one of the three below. over: the road on top, it has to climb 100. under: the floor of the cave, it has to end as high as it started.
+static func fork_spot(b: Level, kind: int) -> void:
+	b.flat(1040)
+	match kind:
+		0: b.fork(func(): b.flat(700).curve(300, 40).flat(350).curve(300, 60).flat(350), func(): b.flat(180).bumps(3, 220, 26))
+		1: b.fork(func(): b.flat(700).bumps(3, 220, 28).flat(200).curve(340, 100).flat(350), func(): b.flat(160).curve(280, -56).flat(140).curve(280, 56).flat(60).bumps(1, 200, 24))
+		2: b.fork(func(): b.flat(700).curve(280, 60).flat(150).curve(300, -60).flat(220).curve(340, 100).flat(350), func(): b.flat(160).bumps(2, 240, 34).flat(80).boost(110).flat(160).curve(240, -40).curve(240, 40))
+	b.flat(900)
+func fork(over: Callable, under: Callable) -> Level:
+	var edge := Vector2(_x, _y); polys.append(_line); var f := {x0 = _x, deck = polys.size(), sign = _x - 900, i = state_size, lid = Seg.new(_x, _y, _x + HOLE, _y)}; state_size += 1
+	# the road on top
+	_x += HOLE; _line = PackedVector2Array([Vector2(_x, _y)]); over.call(); polys.append(_line); var top := _line; var out := _x + HOLE_OUT
+	# its underside, thin at the front so cars slide in below it
+	var roof := PackedVector2Array([top[0]])
+	for p in top: if p.x > top[0].x + 80: roof.append(p + Vector2(0, ROOF))
+	roof.append(top[-1]); var from := segs.size()
+	for i in roof.size() - 1: _seg(roof[i].x, roof[i].y, roof[i + 1].x, roof[i + 1].y)
+	for i in range(from, segs.size()): segs[i].soft = true
+	# the cave: down a slope, along the floor, and out over a ramp
+	_x = edge.x; _y = edge.y; _line = PackedVector2Array([edge]); curve(560, -DOWN); under.call(); var left := out - 760 - _x; f.can_x = _x + left * 0.5
+	flat(left); ramp(760, _y - edge.y); f.line = _line; f.roof = roof; f.x1 = _x; forks.append(f)
+	_line = PackedVector2Array([Vector2(_x, _y)]); return self
 
 # ---- moving parts and dangers ----
 func platform(o: Dictionary) -> Level:

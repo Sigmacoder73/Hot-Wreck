@@ -4,10 +4,16 @@ extends SceneTree
 ## Run: godot --headless --path . --script res://tests/find_win.gd -- 3 buggy            (level, car)
 ##      godot --headless --path . --script res://tests/find_win.gd -- 3 buggy 4,7        (only stretches 4 and 7)
 ##      buggy+3 is the Buggy with 3 speed upgrades
+##      add  over  or  under  for a stretch with a fork: stay on top, or take the cave
 ##      add  free  at the end to allow driving past the petrol cans
 var can := Vector2(INF, 0)   ## the can in this stretch
 const KEY := {"G": 1, ".": 0, "B": -1}
 var L: Level
+var way := ""; var fork := {}   ## which road to take in this stretch
+## 0 while the car is on the road it should take.
+func lost(S: Sim) -> bool:
+	if fork.is_empty() or S.x < fork.x0 + Level.HOLE + 90 or S.x > fork.x1 - Level.HOLE_OUT - 60: return false
+	return (S.y > L.road_y(S.x) + 40) != (way == "under")
 ## The same car physics, but driving past a petrol can without taking it counts as a crash.
 class Picker extends Sim:
 	var has_can := false
@@ -20,7 +26,7 @@ func copy(S: Picker) -> Picker:
 func hold(S: Picker, ch: String, goal: float) -> int:
 	for i in 60:
 		S.step(KEY[ch])
-		if S.dead: return -1
+		if S.dead or lost(S): return -1
 		if not S.has_can and can.x < INF:
 			if absf(can.x - S.x) < L.car.wb + 30 and absf(can.y - S.y) < 84: S.has_can = true
 			elif S.x > can.x + L.car.wb + 40: return -1
@@ -42,6 +48,18 @@ func drive(stop: int, goal: float, cruise: float, limit: int, level := false) ->
 			for ch in (["G", ".", "B"] if lean < -0.15 else ["B", ".", "G"] if lean > 0.15 else ["B", "G", "."]): stack.append([S, path, ch])
 			continue
 		for ch in (["B", ".", "G"] if S.mvx < cruise else ["B", "G", "."] if S.mvx < cruise + 130 else ["G", ".", "B"]): stack.append([S, path, ch])
+	return []
+## A calm driver for forks: picks a speed before the trapdoor and an easy pace after it, and keeps the car level in the air.
+func calm(stop: int, goal: float) -> Array:
+	for pace in [480.0, 420.0, 540.0, 360.0, 600.0, 300.0]:
+		for before in ([900.0, 520.0, 440.0] if way == "over" else [300.0, 250.0, 200.0, 150.0]):
+			var S := Picker.new(L, stop); var path := ""
+			while path.length() < 160:
+				var aim: float = before if S.x < fork.x0 + 100 else pace; var lean := S.a + S.w * 0.3
+				var ch := ("G" if S.mvx < aim else "B" if S.mvx > aim + 60 else ".") if S.ground > 0 else "G" if lean > 0.2 else "B" if lean < -0.2 else "."
+				var res := hold(S, ch, goal); path += ch
+				if res > 0: return [S.t, path]
+				if res < 0: break
 	return []
 func beam(stop: int, goal: float, width: int, wide: bool) -> Array:
 	var all: Array = [[Picker.new(L, stop), ""]]
@@ -81,12 +99,16 @@ func ride(stop: int, goal: float) -> Array:
 	return []
 func _init() -> void:
 	var a := OS.get_cmdline_user_args(); var n := int(a[0]) - 1; var id := a[1]; L = Level.new(Levels.all()[n], id.get_slice("+", 0), int(id.get_slice("+", 1)) if "+" in id else 0); var bad := 0
+	for w in ["over", "under"]: if w in a: way = w; a.remove_at(a.find(w))
 	for k in L.stops.size():
 		if a.size() > 2 and not str(k + 1) in a[2].split(","): continue
 		var goal := L.stops[k + 1].x if k < L.stops.size() - 1 else L.finish_x; var got: Array = []
-		can = Vector2(INF, 0)
+		can = Vector2(INF, 0); fork = {}
+		if way: for f in L.forks: if f.x0 > L.stops[k].x and f.x0 < goal: fork = f
 		if a.size() < 4: for c in L.cans: if c.x > L.stops[k].x and c.x < goal and absf(c.y - L.road_y(c.x)) < 60: can = c
+		if a.size() < 4 and way == "under" and fork: can = L.cans[fork.can]
 		if L.movers.any(func(m): return m.k == "platform" and m.x > L.stops[k].x and m.x < goal): got = ride(k, goal)
+		if fork: got = calm(k, goal)
 		for cruise in ([] if got else [9999.0, 560.0, 470.0, 400.0, 330.0, 270.0]):
 			got = drive(k, goal, cruise, 350, true)
 			if got: break
@@ -98,6 +120,6 @@ func _init() -> void:
 			if got: break
 		if not got: got = beam(k, goal, 24, false)
 		if not got: got = beam(k, goal, 90, true)
-		if got: print("%d %s %d WIN %.2f %s" % [n + 1, id, k + 1, got[0], got[1]])
-		else: print("%d %s %d NONE" % [n + 1, id, k + 1]); bad += 1
+		if got: print("%d %s %d WIN %.2f %s" % [n + 1, id + ("/" + way if way else ""), k + 1, got[0], got[1]])
+		else: print("%d %s %d NONE" % [n + 1, id + ("/" + way if way else ""), k + 1]); bad += 1
 	quit(1 if bad else 0)

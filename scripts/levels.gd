@@ -3,6 +3,7 @@ class_name Levels
 ## A level is a list of stretches with a checkpoint flag between them. Each stretch is a chain of road pieces, read left to right.
 ## flat(length)  curve(length, up)  ramp(length, up) launches the car  gap(width, up)  See level.gd for all the pieces.
 ## theme picks the map: 0 earth, 1 snow, 2 lava falls, 3 cruise ship. par is a good time in seconds, without the trick pads that level.gd adds at the end.
+## forks = {3: 0} puts a choice after stretch 3: over the top or through a cave. The second number, 0 to 2, picks the shape (see fork_spot in level.gd).
 ## Change a number, press F5 in Godot, and see what happens. Then run tests/find_win.gd to check it can still be won.
 
 static func all() -> Array:
@@ -12,7 +13,7 @@ static func all() -> Array:
 			func(b): b.flat(100).bumps(3, 220, 36).flat(200).curve(260, 70).flat(240).gap(100, -35).flat(480).curve(240, -35),
 			func(b): b.flat(420).ramp(175, 56).gap(190, -56).flat(700).curve(300, -80).flat(90).curve(330, 80),
 		]},
-		{name = "First Gear", theme = 0, par = 56, tip = "Let go of the gas in the air, or you will flip over!", rooms = [
+		{name = "First Gear", theme = 0, par = 56, forks = {2: 0}, tip = "Let go of the gas in the air, or you will flip over!", rooms = [
 			func(b): b.curve(240, 80).flat(170).curve(280, -80).flat(450).ramp(175, 58).gap(210, -58).flat(740).curve(310, -90).flat(90).curve(340, 90),  # 1: hill + jump + valley
 			func(b): b.flat(100).bumps(4, 220, 41).flat(200).flat(400).ramp(175, 60).gap(220, -60).flat(670).curve(310, 90).flat(240).gap(120, -45).flat(480).curve(240, -45),  # 2: bumps + jump + table
 			func(b): b.flat(440).ramp(175, 62).gap(230, -62).flat(700).curve(240, 90).flat(120).curve(280, -90).curve(352, -104).flat(100).curve(382, 104),  # 3: jump + hill + valley
@@ -31,7 +32,7 @@ static func all() -> Array:
 			func(b): b.curve(448, -136).flat(70).curve(478, 136).flat(100).bumps(4, 200, 48).flat(200).flat(400).ramp(165, 58).gap(225, -58).flat(570).ramp(165, 58).gap(225, -58).flat(700),  # 7: valley + bumps + hops
 			func(b): b.curve(478, -146).flat(130).curve(508, 146).flat(400).ramp(165, 56).gap(240, -56).flat(580).ramp(165, 56).gap(240, -56).flat(700).curve(394, 118).flat(240).gap(160, -59).flat(480).curve(240, -59).flat(380).ramp(175, 70).gap(275, -70).flat(680),  # 8: valley + hops + table + jump
 		]},
-		{name = "Mind the Gap", theme = 0, par = 110, tip = "Take a run-up. In the air, gas lifts the nose and brake drops it.", rooms = [
+		{name = "Mind the Gap", theme = 0, par = 110, forks = {3: 1}, tip = "Take a run-up. In the air, gas lifts the nose and brake drops it.", rooms = [
 			func(b): b.flat(380).ramp(175, 64).gap(240, -64).flat(730).flat(340).gap(96, -16).flat(320).gap(96, -16).flat(300).gap(96, -16).flat(250).curve(192, 48).flat(100).bumps(3, 210, 43).flat(200),  # 1: jump + islands + bumps
 			func(b): b.flat(440).ramp(175, 64).gap(240, -64).flat(720).flat(430).ramp(175, 66).gap(255, -66).flat(660).flat(90).block(120, 14).flat(130).block(90, 14).flat(140).block(90, 16).flat(160),  # 2: double + blocks
 			func(b): b.curve(334, 98).flat(240).gap(145, -49).flat(480).curve(240, -49).flat(380).ramp(180, 74).gap(280, -114).flat(700).curve(260, 40),  # 3: table + ledge
@@ -60,7 +61,7 @@ static func all() -> Array:
 			func(b): b.curve(400, 120).flat(240).gap(180, -60).flat(480).curve(240, -60).flat(100).bumps(3, 240, 64).flat(200).flat(80).step(18).flat(140).step(18).flat(140).step(18).flat(160).step(20).flat(120).flat(60).curve(302, -74),  # 13: table + bumps + stairs
 			func(b): b.flat(100).bumps(4, 200, 54).flat(200).flat(420).ramp(175, 72).gap(310, -72).flat(690).flat(430).ramp(175, 80).gap(320, -80).flat(750),  # 14: bumps + double
 		]},
-		{name = "Washboard", theme = 0, par = 163, tip = "Too fast and you will land on your roof.", rooms = [
+		{name = "Washboard", theme = 0, par = 163, forks = {5: 2}, tip = "Too fast and you will land on your roof.", rooms = [
 			func(b): b.flat(100).bumps(4, 200, 43).flat(200).flat(460).ramp(175, 64).gap(260, -64).flat(700).flat(80).step(16).flat(130).step(16).flat(150).step(16).flat(160).step(16).flat(150).flat(60).curve(272, -64),  # 1: bumps + jump + stairs
 			func(b): b.flat(410).ramp(175, 66).gap(265, -66).flat(670).flat(90).block(110, 16).flat(120).block(70, 16).flat(160).block(110, 16).flat(170).flat(120).curve(190, 48).gap(300, 0).seesaw(-150, 6, 280).flat(280).curve(200, -48),  # 2: jump + blocks + seesaw
 			func(b): b.flat(420).ramp(175, 70).gap(205, -36).flat(620).gap(150, -44).flat(560).curve(140, 10).flat(400).ramp(165, 56).gap(205, -56).flat(620).ramp(165, 56).gap(205, -56).flat(700),  # 3: tower + hops
@@ -100,7 +101,7 @@ static func all() -> Array:
 			func(b): b.flat(80).step(16).flat(140).step(16).flat(140).step(16).flat(140).flat(300).ramp(170, 62).gap(270, -86).flat(680).curve(180, -24).flat(390).ramp(175, 82).gap(325, -82).flat(710),  # 18: stairs jump + jump
 			func(b): b.curve(595, -248).flat(60).curve(421, 124).flat(80).curve(396, -82).curve(595, 206).flat(380).ramp(175, 76).gap(300, -76).flat(700).flat(400).ramp(175, 82).gap(310, -82).flat(750),  # 19: dipper + double
 		]},
-		{name = "The Big Dipper", theme = 0, par = 313, tip = "A long one! Use each drop to get up the other side.", rooms = [
+		{name = "The Big Dipper", theme = 0, par = 313, forks = {8: 0, 20: 1}, tip = "A long one! Use each drop to get up the other side.", rooms = [
 			func(b): b.curve(446, -186).flat(60).curve(316, 93).flat(80).curve(297, -62).curve(446, 155).flat(80).step(12).flat(140).step(12).flat(140).step(14).flat(140).flat(300).ramp(170, 62).gap(235, -81).flat(680).curve(180, -19).curve(352, 104).flat(240).gap(145, -52).flat(480).curve(240, -52),  # 1: dipper + stairs jump + table
 			func(b): b.flat(420).ramp(175, 70).gap(205, -38).flat(640).gap(135, -42).flat(560).curve(140, 10).curve(300, 108).flat(90).curve(340, -108).flat(120).curve(190, 48).gap(300, 0).seesaw(-150, 6, 280).flat(280).curve(200, -48),  # 2: tower + hill + seesaw
 			func(b): b.flat(80).step(14).flat(140).step(14).flat(140).step(14).flat(140).flat(300).ramp(170, 62).gap(230, -83).flat(680).curve(180, -21).flat(440).ramp(175, 64).gap(250, -64).flat(720).flat(440).ramp(175, 66).gap(255, -66).flat(740),  # 3: stairs jump + double
@@ -140,7 +141,7 @@ static func all() -> Array:
 			func(b): b.flat(120).curve(190, 42).gap(300, 0).seesaw(-150, 6, 280).flat(280).curve(200, -42).flat(280).crumble(6, 58).gap(348, 0).flat(300),
 			func(b): b.flat(420).ramp(175, 60).gap(220, -60).flat(800).bumps(3, 220, 38).flat(200),
 		]},
-		{name = "Seesaw", theme = 1, par = 52, tip = "Roll past the middle and let it tip.", rooms = [
+		{name = "Seesaw", theme = 1, par = 52, forks = {1: 2}, tip = "Roll past the middle and let it tip.", rooms = [
 			func(b): b.flat(120).curve(190, 46).gap(300, 0).seesaw(-150, 6, 280).flat(280).curve(200, -46).flat(380).ramp(180, 74).gap(275, -108).flat(700).curve(260, 34).flat(390).ramp(175, 64).gap(235, -64).flat(720),  # 1: seesaw + ledge + jump
 			func(b): b.flat(380).ramp(180, 74).gap(280, -112).flat(700).curve(260, 38).flat(120).ice_start().curve(240, -80).flat(120).ice_end().block(80, 14).flat(140).block(120, 12).flat(130).curve(240, 80),  # 2: ledge + ice blocks
 			func(b): b.flat(120).ice_start().curve(234, -78).flat(120).ice_end().block(110, 14).flat(140).block(110, 14).flat(150).curve(234, 78).flat(120).curve(190, 50).gap(300, 0).seesaw(-150, 6, 280).flat(280).curve(200, -50).flat(420).ice_start().flat(180).ice_end().flat(80).ramp(170, 62).gap(220, -62).flat(480).ice_start().flat(240).ice_end().flat(80),  # 3: ice blocks + seesaw + ice jump
@@ -156,7 +157,7 @@ static func all() -> Array:
 			func(b): b.flat(340).ice_start().curve(320, 60).flat(110).curve(300, -60).ice_end().flat(140).flat(320).ice_start().bumps(3, 230, 30).ice_end().flat(120).flat(100).bumps(3, 190, 46).flat(200),  # 6: ice hill + ice bumps + bumps
 			func(b): b.flat(400).ramp(165, 58).gap(225, -58).flat(560).ramp(165, 58).gap(225, -58).flat(700).flat(310).crumble(9, 58).gap(522, 0).flat(300).flat(120).curve(190, 56).gap(300, 0).seesaw(-150, 6, 280).flat(280).curve(200, -56).flat(420).ice_start().flat(180).ice_end().flat(80).ramp(170, 64).gap(240, -64).flat(480).ice_start().flat(240).ice_end().flat(80),  # 7: hops + crumble + seesaw + ice jump
 		]},
-		{name = "Crumble Bridge", theme = 1, par = 116, tip = "The planks fall. Do not stop.", rooms = [
+		{name = "Crumble Bridge", theme = 1, par = 116, forks = {4: 0}, tip = "The planks fall. Do not stop.", rooms = [
 			func(b): b.flat(320).crumble(8, 58).gap(464, 0).flat(330).flat(280).crumble(6, 60).gap(360, 0).flat(150).crumble(5, 60).gap(300, 0).flat(300).flat(120).ice_start().curve(228, -76).flat(120).ice_end().block(110, 14).flat(150).block(120, 12).flat(140).curve(228, 76).flat(290).crumble(7, 58).gap(406, 0).flat(280),  # 1: crumble + crumble2 + ice blocks + crumble
 			func(b): b.flat(120).curve(190, 48).gap(300, 0).seesaw(-150, 6, 280).flat(280).curve(200, -48).flat(120).ice_start().curve(234, -78).flat(120).ice_end().block(110, 14).flat(120).block(110, 14).flat(160).curve(234, 78).flat(260).crumble(5, 60).gap(300, 0).flat(320).ramp(175, 66).gap(250, -66).flat(700),  # 2: seesaw + ice blocks + crumble jump
 			func(b): b.flat(420).ice_start().flat(180).ice_end().flat(80).ramp(170, 64).gap(235, -64).flat(480).ice_start().flat(240).ice_end().flat(80).flat(100).bumps(4, 230, 52).flat(200).flat(400).ramp(165, 54).gap(195, -54).flat(420).crumble(6, 58).gap(348, 0).flat(320),  # 3: ice jump + bumps + bridge hop
@@ -186,7 +187,7 @@ static func all() -> Array:
 			func(b): b.flat(120).ice_start().curve(294, -98).flat(120).ice_end().block(110, 16).flat(160).block(120, 16).flat(140).curve(294, 98).flat(400).ramp(165, 54).gap(225, -54).flat(420).crumble(6, 58).gap(348, 0).flat(320),  # 13: ice blocks + bridge hop
 			func(b): b.flat(80).ice_start().curve(552, -184).flat(160).ice_end().curve(552, 184).flat(100).bumps(3, 230, 63).flat(200).flat(420).ice_start().flat(180).ice_end().flat(80).ramp(170, 70).gap(275, -70).flat(480).ice_start().flat(240).ice_end().flat(80),  # 14: ice slide + bumps + ice jump
 		]},
-		{name = "Moon Buggy", theme = 1, par = 167, g = 300, tip = "Even less gravity here. Land on your wheels.", rooms = [
+		{name = "Moon Buggy", theme = 1, par = 167, forks = {6: 1}, g = 300, tip = "Even less gravity here. Land on your wheels.", rooms = [
 			func(b): b.flat(380).ramp(185, 66).gap(345, -66).flat(860).curve(270, 96).flat(160).curve(310, -96),  # 1: moon jump + hill
 			func(b): b.flat(330).crumble(10, 58).gap(580, 0).flat(240).flat(200).bumps(2, 270, 44).flat(260).curve(388, -116).flat(140).curve(418, 116),  # 2: crumble + moon bumps + valley
 			func(b): b.flat(400).ramp(165, 54).gap(200, -54).flat(620).ramp(165, 54).gap(200, -54).flat(700),  # 3: hops
@@ -228,7 +229,7 @@ static func all() -> Array:
 			func(b): b.flat(340).ice_start().curve(320, 74).flat(130).curve(300, -74).ice_end().flat(140).flat(340).gap(128, -8).flat(250).gap(128, -16).flat(290).gap(128, -8).flat(240).curve(140, 32).flat(120).boost(130).curve(618, 238).flat(260).curve(714, -238),  # 18: ice hill + islands + boost hill
 			func(b): b.flat(420).ice_start().flat(180).ice_end().flat(80).ramp(170, 72).gap(300, -72).flat(480).ice_start().flat(240).ice_end().flat(80).flat(380).ramp(180, 74).gap(360, -146).flat(700).curve(260, 72),  # 19: ice jump + ledge
 		]},
-		{name = "Black Ice", theme = 1, par = 309, tip = "A long one! No grip on the ice, so bring speed with you.", rooms = [
+		{name = "Black Ice", theme = 1, par = 309, forks = {8: 2, 21: 0}, tip = "A long one! No grip on the ice, so bring speed with you.", rooms = [
 			func(b): b.flat(340).ice_start().curve(320, 56).flat(170).curve(300, -56).ice_end().flat(140).flat(420).ice_start().flat(180).ice_end().flat(80).ramp(170, 62).gap(215, -62).flat(480).ice_start().flat(240).ice_end().flat(80).flat(340).gap(98, -12).flat(300).gap(98, -16).flat(310).gap(98, -12).flat(240).gap(98, -8).flat(310).curve(192, 48),  # 1: ice hill + ice jump + islands
 			func(b): b.flat(80).ice_start().curve(444, -148).flat(160).ice_end().curve(444, 148).flat(420).ice_start().flat(180).ice_end().flat(80).ramp(170, 60).gap(225, -60).flat(480).ice_start().flat(240).ice_end().flat(80).flat(400).ramp(165, 54).gap(195, -54).flat(420).crumble(6, 58).gap(348, 0).flat(320),  # 2: ice slide + ice jump + bridge hop
 			func(b): b.flat(340).ice_start().curve(320, 56).flat(140).curve(300, -56).ice_end().flat(140).flat(120).ice_start().curve(234, -78).flat(120).ice_end().block(120, 14).flat(130).block(100, 14).flat(140).curve(234, 78),  # 3: ice hill + ice blocks
@@ -270,7 +271,7 @@ static func all() -> Array:
 			func(b): b.flat(140).boost(130).ramp(210, 74).gap(480, -74).flat(1150),
 			func(b): b.flat(300).hammer(0, 275, 215, 1.2, 2.9, 0.8).flat(700).ramp(175, 60).gap(220, -60).flat(700),
 		]},
-		{name = "Hot Rocks", theme = 2, par = 52, tip = "The ground bubbles before the fire comes up.", rooms = [
+		{name = "Hot Rocks", theme = 2, par = 52, forks = {2: 1}, tip = "The ground bubbles before the fire comes up.", rooms = [
 			func(b): b.flat(300).geyser(0, 60, 2.7, 0).flat(280).flat(430).ramp(175, 64).gap(245, -64).flat(710).flat(140).boost(130).ramp(210, 74).gap(560, -74).flat(1150),  # 1: geyser + jump + boost
 			func(b): b.flat(320).geyser(0, 60, 2.7, 0.5).flat(330).geyser(0, 60, 2.7, 0.25).flat(330).geyser(0, 60, 2.7, 0).flat(330).flat(410).ramp(175, 66).gap(250, -66).flat(730),  # 2: geyser3 + jump
 			func(b): b.flat(300).geyser(0, 80, 2.4, 0).flat(280).flat(430).ramp(175, 64).gap(240, -64).flat(750).geyser(0, 70, 2.6, 0.6).flat(280).flat(450).ramp(175, 66).gap(255, -66).flat(710),  # 3: geyser + jump geyser + jump
@@ -290,7 +291,7 @@ static func all() -> Array:
 			func(b): b.flat(400).ramp(175, 76).gap(305, -76).flat(710).flat(100).bumps(5, 210, 52).flat(200),  # 8: jump + bumps
 			func(b): b.flat(300).geyser(0, 80, 2.4, 0.6).flat(280).flat(450).ramp(175, 70).gap(275, -70).flat(750).geyser(0, 70, 2.6, 0.3).flat(280),  # 9: geyser + jump geyser
 		]},
-		{name = "Hammer Time", theme = 2, par = 107, tip = "Stop, watch the swing, then go.", rooms = [
+		{name = "Hammer Time", theme = 2, par = 107, forks = {4: 2}, tip = "Stop, watch the swing, then go.", rooms = [
 			func(b): b.flat(300).hammer(0, 275, 215, 1.2, 2.7, 0).flat(280).flat(430).ramp(175, 68).gap(250, -68).flat(720).flat(280).crumble(10, 58).gap(580, 0).flat(250),  # 1: hammer + jump + crumble
 			func(b): b.flat(300).hammer(0, 275, 215, 1.2, 2.7, 0.8).flat(280).flat(400).ramp(165, 52).gap(205, -52).flat(620).ramp(165, 52).gap(205, -52).flat(700),  # 2: hammer + hops
 			func(b): b.flat(390).ramp(175, 66).gap(235, -66).flat(700).geyser(0, 70, 2.6, 0.3).flat(280).flat(320).hammer(0, 275, 215, 1.2, 2.9, 0.6).flat(430).hammer(0, 275, 215, 1.2, 2.7, 1).flat(280),  # 3: jump geyser + hammer2
@@ -321,7 +322,7 @@ static func all() -> Array:
 			func(b): b.flat(300).crusher(0, 190, 110, 2.5, 0.75).flat(280).flat(420).ramp(175, 78).gap(230, -32).flat(570).gap(185, -56).flat(560).curve(140, 10).flat(450).ramp(175, 72).gap(270, -72).flat(710).geyser(0, 70, 2.6, 0.6).flat(280),  # 14: crusher + tower + jump geyser
 			func(b): b.flat(420).ramp(175, 80).gap(225, -40).flat(630).gap(180, -50).flat(560).curve(140, 10).flat(100).bumps(5, 250, 69).flat(200),  # 15: tower + bumps
 		]},
-		{name = "Launch Pad", theme = 2, par = 166, tip = "Stay on the gas over the green pads.", rooms = [
+		{name = "Launch Pad", theme = 2, par = 166, forks = {6: 0}, tip = "Stay on the gas over the green pads.", rooms = [
 			func(b): b.flat(140).boost(130).ramp(210, 74).gap(570, -74).flat(1150).flat(140).boost(130).ramp(210, 70).gap(500, -70).flat(1050).boost(120).ramp(210, 76).gap(560, -76).flat(1150),  # 1: boost + boost2
 			func(b): b.flat(140).boost(130).ramp(210, 74).gap(600, -74).flat(1150).flat(430).ramp(175, 64).gap(240, -64).flat(690).hammer(0, 275, 215, 1.2, 2.8, 1.6).flat(280),  # 2: boost + jump hammer
 			func(b): b.flat(120).boost(130).curve(535, 206).flat(260).curve(618, -206).flat(460).ramp(175, 66).gap(240, -66).flat(680).geyser(0, 70, 2.6, 0.6).flat(280),  # 3: boost hill + jump geyser
@@ -363,7 +364,7 @@ static func all() -> Array:
 			func(b): b.flat(390).ramp(175, 74).gap(290, -74).flat(680).hammer(0, 275, 215, 1.2, 2.8, 0.8).flat(280).flat(380).ramp(175, 72).gap(300, -72).flat(660).crusher(0, 190, 100, 2.5, 0.5).flat(280),  # 17: jump hammer + jump crusher
 			func(b): b.flat(420).ramp(175, 84).gap(255, -34).flat(590).gap(180, -60).flat(560).curve(140, 10).flat(450).ramp(175, 76).gap(300, -76).flat(680).flat(420).ramp(175, 86).gap(350, -86).flat(760),  # 18: tower + double
 		]},
-		{name = "Crush Hour", theme = 2, par = 309, tip = "A long one! Go under the crushers as they rise.", rooms = [
+		{name = "Crush Hour", theme = 2, par = 309, forks = {10: 1, 25: 2}, tip = "A long one! Go under the crushers as they rise.", rooms = [
 			func(b): b.flat(300).crusher(0, 190, 120, 2.5, 0.25).flat(280).flat(380).ramp(180, 74).gap(275, -114).flat(700).curve(260, 40),  # 1: crusher + ledge
 			func(b): b.flat(140).boost(130).ramp(210, 74).gap(570, -74).flat(1150).flat(320).geyser(0, 60, 2.7, 0.2).flat(330).geyser(0, 60, 2.7, 0).flat(330).geyser(0, 60, 2.7, 0.8).flat(330),  # 2: boost + geyser3
 			func(b): b.flat(320).hammer(0, 275, 215, 1.2, 2.9, 0).flat(430).hammer(0, 275, 215, 1.2, 2.7, 3).flat(280).flat(450).ramp(175, 62).gap(245, -62).flat(700).crusher(0, 190, 100, 2.5, 0.5).flat(280),  # 3: hammer2 + jump crusher

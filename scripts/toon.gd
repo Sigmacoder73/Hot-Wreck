@@ -61,6 +61,14 @@ func _fan(o: Vector3, pts: PackedVector2Array, color: Color) -> Toon:
 	for p in pts: _add(o + Vector3(p.x, p.y, 0), Vector3.BACK, color)
 	for i in m: _i.append(b); _i.append(b + 1 + (i + 1) % m); _i.append(b + 1 + i)
 	return self
+## Any flat outline facing the camera.
+func flat(o: Vector3, pts: PackedVector2Array, color: Color) -> Toon:
+	var tri := Geometry2D.triangulate_polygon(pts); var b := _v.size()
+	for p in pts: _add(o + Vector3(p.x, p.y, 0), Vector3.BACK, color)
+	for t in range(0, tri.size(), 3):
+		var up := (pts[tri[t + 1]] - pts[tri[t]]).cross(pts[tri[t + 2]] - pts[tri[t]]) > 0
+		_i.append(b + tri[t]); _i.append(b + tri[t + (2 if up else 1)]); _i.append(b + tri[t + (1 if up else 2)])
+	return self
 ## A flat oval facing the camera.
 func disc(o: Vector3, rx: float, ry: float, color: Color, sides := 12) -> Toon:
 	var p := PackedVector2Array()

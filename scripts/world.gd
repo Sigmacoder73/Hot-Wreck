@@ -63,6 +63,10 @@ func _finish_slice() -> void:
 	for q in L.boosts: if mine.call(q.x): _making.jobs.append(_add_boost.bind(q, home))
 	for q in L.bouncers: if mine.call(q.x): _making.jobs.append(_add_bouncer.bind(q, home))
 	for i in L.cans.size(): if mine.call(L.cans[i].x): _making.jobs.append(_add_can.bind(i, home))
+	for f in L.forks:
+		if mine.call(f.x0): _making.jobs.append(_add_hatch.bind(f, home))
+		if mine.call(f.sign): _making.jobs.append(_add_fork_sign.bind(f, home))
+		_making.jobs.append(_add_lamps.bind(f, a, b, home))
 	for q in L.tricks: if mine.call(q.x): _making.jobs.append(_add_trick.bind(q, home))
 	for i in range(1, L.stops.size()): if mine.call(L.stops[i].x): _making.jobs.append(_add_stop.bind(i, home))
 	_making = null; _task = -1
@@ -109,6 +113,7 @@ func _ground(x0: float, x1: float) -> Toon:
 		var raw := L.polys[i].duplicate(); var first := i == 0; var last := i == L.polys.size() - 1
 		if first: raw.insert(0, raw[0] - Vector2(100 if ship else 2600, 0))
 		if last: raw.append(raw[-1] + Vector2(1 if ship else 4000, 0))
+		var deck := L.linked(i) and L.linked(i + 1) and L.forks.any(func(f): return f.deck == i)   # the ground above a cave has an underside
 		var from := raw[0]; var to := raw[-1]; var pts := PackedVector2Array([raw[0]]); var begin := maxi(1, raw.bsearch(Vector2(x0 - 30, -INF)) - 1)
 		if begin > 1: pts[0] = raw[begin - 1]
 		for k in range(begin, raw.size()):
@@ -131,17 +136,25 @@ func _ground(x0: float, x1: float) -> Toon:
 			for z in bands:  # the ship has long deck planks
 				var z0 := lerpf(1.3, Z_BACK, float(z) / bands); var z1 := lerpf(1.3, Z_BACK, (z + 1.0) / bands)
 				v.sheet(PackedVector3Array([at(a.x, a.y, z0), at(b.x, b.y, z0)]), PackedVector3Array([at(a.x, a.y, z1), at(b.x, b.y, z1)]), norms, top_c.darkened((z % 2) * 0.1 + (0.05 if posmod(floori(mid / 90) + z, 3) == 0 else 0.0)) if bands > 1 else main)
-			var la: Array = layers.call(a.x); var lb: Array = layers.call(b.x); var xs := PackedFloat32Array([a.x * K, b.x * K])
+			var la: Array = layers.call(a.x); var lb: Array = layers.call(b.x)
+			if deck:
+				var ta := minf(1, (a.x - from.x) / 80) * Level.ROOF; var tb := minf(1, (b.x - from.x) / 80) * Level.ROOF; la = [0.0, la[1], la[2], 42.0, Level.ROOF - 4, Level.ROOF].map(func(q): return minf(q, ta)); lb = [0.0, lb[1], lb[2], 42.0, Level.ROOF - 4, Level.ROOF].map(func(q): return minf(q, tb))
+				v.sheet(PackedVector3Array([at(a.x, a.y + ta, Z_BACK), at(b.x, b.y + tb, Z_BACK)]), PackedVector3Array([at(a.x, a.y + ta, Z_FRONT), at(b.x, b.y + tb, Z_FRONT)]), PackedVector3Array([Vector3.DOWN, Vector3.DOWN]), side.darkened(0.5))
+			var xs := PackedFloat32Array([a.x * K, b.x * K])
 			if xs[1] - xs[0] > 0.001:
-				for r in 5: v.strip(xs, PackedFloat32Array([-(a.y + la[r]) * K, -(b.y + lb[r]) * K]), PackedFloat32Array([-(a.y + la[r + 1]) * K, -(b.y + lb[r + 1]) * K]), Z_FRONT, paint[r])
+				for r in 5: v.strip(xs, PackedFloat32Array([-(a.y + la[r]) * K, -(b.y + lb[r]) * K]), PackedFloat32Array([-(a.y + la[r + 1]) * K, -(b.y + lb[r + 1]) * K]), Z_FRONT, paint[r] if r < 4 or not deck else Toon.INK)
 		for d in [-1, 1]:  # the cliff at each end
 			if (d < 0 and first) or (d > 0 and last): continue
 			var e := from if d < 0 else to
 			if e.x < x0 or e.x >= x1: continue
+			if deck:
+				if d > 0: v.face(at(e.x, e.y + Level.ROOF / 2, (Z_FRONT + Z_BACK) / 2), Vector3.RIGHT, Level.ROOF / 2 * K, (Z_FRONT - Z_BACK) / 2, side.darkened(0.22))
+				continue
+			if L.linked(i if d < 0 else i + 1): continue   # here the road goes down into a cave
 			var mz := (Z_FRONT + Z_BACK) / 2; var deep := (Z_FRONT - Z_BACK) / 2
 			v.face(at(e.x, e.y + 8, mz), Vector3(d, 0, 0), 8 * K, deep, lip.darkened(0.1)); v.face(at(e.x, e.y + 566, mz), Vector3(d, 0, 0), 550 * K, deep, side.darkened(0.22)); v.face(at(e.x - d * 1.5, e.y + 550, Z_FRONT + 0.01), Vector3.BACK, 1.5 * K, 550 * K, Toon.INK)
 		# round stones in the soil, or glowing blobs in the lava rock
-		if not ship:
+		if not ship and not deck:
 			var x := from.x + 40; var n := 0
 			while x < minf(to.x - 30, x1):
 				n += 1; var h := absi(hash(n * 71 + i * 13))
@@ -149,7 +162,74 @@ func _ground(x0: float, x1: float) -> Toon:
 				var s := 5.0 + h % 6; var o := at(x, maxf(L.road_y(x - 12), L.road_y(x + 12)) + 46 + h % 90, Z_FRONT + 0.02); var hot := L.theme == 2 and h % 3
 				v.disc(o, (s + 2.4) * K, (s * 0.7 + 2.4) * K, Toon.INK if not hot else Color("a82a10"), 14); v.disc(o + Vector3(0, 0, 0.02), s * K, s * 0.7 * K, Color("ff8a24") if hot else side.lightened(0.22), 14); v.disc(o + Vector3(-s * 0.3 * K, s * 0.22 * K, 0.04), s * 0.35 * K, s * 0.2 * K, Color("ffd75a") if hot else side.lightened(0.42), 8)
 				x += 38 + h % 70
+	for f in L.forks: if f.x1 > x0 and f.x0 < x1: _cave(v, f, x0, x1, layers, side, top_c)
+	if L.forks: _bury(v, x0, x1, side)
 	return v
+
+## A cave: its floor, the soil below, and a dark wall behind it full of things that got buried long ago.
+func _cave(v: Toon, f: Dictionary, x0: float, x1: float, layers: Callable, side: Color, top_c: Color) -> void:
+	var line: PackedVector2Array = f.line; var look: Dictionary = Maps.LOOK[L.theme]; var y0: float = line[0].y; var x := maxf(f.x0, floorf(x0 / 8) * 8); var wall: Color = [side.darkened(0.4), side.darkened(0.44), side.lightened(0.04), side][L.theme]
+	var path := side.lightened(0.16); var old: Array = []
+	while true:
+		x = minf(x, f.x1); var y := Level.y_on(line, x); var up := Vector2(16, Level.y_on(line, x + 8) - Level.y_on(line, x - 8)).normalized(); var n := Vector3(up.y, up.x, 0)
+		var deep := clampf((y - y0) / 200, 0, 1); var land: float = L.land_y(x)
+		if old and old[0] < x1 and (old[0] + x) / 2 >= x0 and (old[0] + x) / 2 < x1:
+			var road_c := top_c.lerp(path.darkened(0.06 if posmod(floori(x / 70), 2) else 0.0), deep)
+			var a := at(old[0], old[1]); var b := at(x, y); var norms := PackedVector3Array([old[2], n]); var z := func(p: Vector3, d: float) -> Vector3: return Vector3(p.x, p.y, d)
+			v.sheet(PackedVector3Array([z.call(a, Z_FRONT), z.call(b, Z_FRONT)]), PackedVector3Array([z.call(a, 1.3), z.call(b, 1.3)]), norms, Color(look.edge).lerp(path.lightened(0.2), deep)); v.sheet(PackedVector3Array([z.call(a, 1.3), z.call(b, 1.3)]), PackedVector3Array([z.call(a, Z_BACK), z.call(b, Z_BACK)]), norms, road_c)
+			var xs := PackedFloat32Array([a.x, b.x]); var la: Array = layers.call(old[0]); var lb: Array = layers.call(x); var paint := [Color(look.lip).lerp(path.darkened(0.12), deep), Toon.INK, side, side.darkened(0.16), side.darkened(0.34)]
+			for r in 5: v.strip(xs, PackedFloat32Array([a.y - la[r] * K, b.y - lb[r] * K]), PackedFloat32Array([a.y - la[r + 1] * K, b.y - lb[r + 1] * K]), Z_FRONT, paint[r])
+			var ta: float = -(old[3] + 6) * K; var tb: float = -(land + 6) * K; var band := func(p: Vector3, t: float, k: float) -> float: return lerpf(p.y, t, k + sin(p.x * 0.45 + k * 9) * 0.03)
+			v.strip(xs, PackedFloat32Array([ta, tb]), PackedFloat32Array([band.call(a, ta, 0.62), band.call(b, tb, 0.62)]), Z_BACK + 0.02, wall.darkened(0.12)); v.strip(xs, PackedFloat32Array([band.call(a, ta, 0.62), band.call(b, tb, 0.62)]), PackedFloat32Array([band.call(a, ta, 0.2), band.call(b, tb, 0.2)]), Z_BACK + 0.02, wall); v.strip(xs, PackedFloat32Array([band.call(a, ta, 0.2), band.call(b, tb, 0.2)]), PackedFloat32Array([a.y - 0.2, b.y - 0.2]), Z_BACK + 0.02, wall.lightened(0.07))
+		if x >= f.x1 or x > x1 + 8: break
+		old = [x, y, n, land]; x = floorf(x / 8 + 1) * 8
+	# buried in the wall, big enough to see while you drive past
+	var at_x: float = f.x0 + 560; var i := 0
+	while at_x < f.x1 - 560:
+		if at_x >= x0 and at_x < x1:
+			var floor_y := Level.y_on(line, at_x); var roof := L.road_y(at_x) + Level.ROOF; var h := absi(hash(i * 31 + int(f.x0))); var what: String = _pick(int(f.x0), i)
+			Buried.draw(v, what, at(at_x, lerpf(floor_y, roof, 0.56), Z_BACK + 0.06), 2.5 if what in ["skeleton", "alien"] else 2.9, wall.darkened(0.62), wall, ((h % 100) / 100.0 - 0.5) * 0.7)
+		at_x += 330; i += 1
+	# drips of rock under the roof
+	for k in int((f.x1 - f.x0) / 90):
+		var sx: float = f.roof[0].x + 120 + k * 90 + absi(hash(k * 17)) % 50
+		if sx < x0 or sx >= x1 or sx > f.roof[-1].x - 40: continue
+		var len := 0.7 + absi(hash(k * 29)) % 10 * 0.12; var top := at(sx, L.road_y(sx) + Level.ROOF - 3, -1.0 - absi(hash(k * 13)) % 25 * 0.1)
+		v.lathe(top - Vector3(0, len, 0), PackedVector2Array([Vector2(0, 0), Vector2(0.16, len * 0.4), Vector2(0.42, len)]), side.darkened(0.36), 8)
+## Never the same thing twice in a row, and the chest, the skeleton and the UFO first.
+func _pick(from: int, i: int) -> String:
+	var all: Array = Buried.ALL.slice(0, 5) if i % 2 == 0 else Buried.ALL.slice(5); return all[posmod(i / 2 + absi(hash(from)), all.size())]
+## More of it in the soil in front, below the road.
+func _bury(v: Toon, x0: float, x1: float, side: Color) -> void:
+	var i := 0; var x := 520.0; var paint := side.darkened(0.16)
+	while x < minf(x1, L.finish_x):
+		i += 1; var h := absi(hash(i * 53)); var f := L.fork_at(x); var y := -INF
+		if x >= x0 and L.poly_at(x - 90) == L.poly_at(x + 90) and x + 90 < L.polys[L.poly_at(x)][-1].x or x >= x0 and f:
+			for d in [-80, -40, 0, 40, 80]: y = maxf(y, Level.y_on(f.line, x + d) if f else L.road_y(x + d))
+			Buried.draw(v, _pick(7, i), at(x, y + 80 + h % 14, Z_FRONT + 0.05), 1.5, side.darkened(0.6), paint, ((h % 90) / 90.0 - 0.5) * 0.9)
+		x += 420 + h % 260
+## Lanterns on the cave wall, so you can see where you drive.
+func _add_lamps(f: Dictionary, a: float, b: float, home: Maps) -> void:
+	var c: Color = [Color("ffc65a"), Color("8fe6ff"), Color("ff8a3a"), Color.WHITE][L.theme]; var x: float = f.x0 + 395
+	while x < f.x1 - 420:
+		if x >= a and x < b:
+			var p := at(x, L.road_y(x) + Level.ROOF + 34, -3.4); home.add_child(Toon.part(Toon.new().block(p + Vector3(-0.07, 0.4, -0.07), p + Vector3(0.07, 1.8, 0.07), Toon.DARK, 0.03).block(p + Vector3(-0.42, 0.42, -0.42), p + Vector3(0.42, 0.62, 0.42), Toon.DARK, 0.05).block(p + Vector3(-0.42, -0.62, -0.42), p + Vector3(0.42, -0.45, 0.42), Toon.DARK, 0.05).finish()))
+			home.add_child(Toon.part(Toon.new().ball(p, Vector3(0.34, 0.46, 0.34), Color.WHITE, 10).finish(), Toon.glow(c), false)); var g := Toon.halo(c, 11); g.position = p; home.add_child(g)
+		x += 330
+## The striped trapdoor over the way into a cave. It slides back into the hill when it opens.
+func _add_hatch(f: Dictionary, home: Maps) -> void:
+	var v := Toon.new(); var n := 10; var w := Level.HOLE / n; var y := L.road_y(f.x0)
+	for i in n: v.block(at(f.x0 + i * w, y + 13, Z_BACK + 0.1), at(f.x0 + (i + 1) * w, y, Z_FRONT), Toon.NAVY if i % 2 else Toon.AMBER, 0.08)
+	var node := Toon.part(v.finish()); home.add_child(node); _moves({hatch = f, node = node}, home)
+## The sign before a fork: fast goes over, slow goes under.
+func _add_fork_sign(f: Dictionary, home: Maps) -> void:
+	var v := Toon.new(); var o := at(f.sign, L.road_y(f.sign), -4.2)
+	for x in [-2.6, 2.6]: v.block(o + Vector3(x - 0.16, 0, -0.35), o + Vector3(x + 0.16, 4.8, -0.05), Toon.DARK)
+	for q in [["FAST", 7.6, Toon.GREEN, 0.5], ["SLOW", 5.0, Toon.AMBER, -PI / 2]]:
+		var c := o + Vector3(0, q[1], 0); v.extrude(Toon.rrect(Vector2(c.x - 4.3, c.y - 1.15), Vector2(c.x + 4.3, c.y + 1.15), 0.6), -4.4, -4.05, 0.1, q[2]); v.text(q[0], Vector3(c.x - 3.6, c.y, -4.02), 0.2, Toon.NAVY, 0.12, 0.85, true)
+		var arrow := PackedVector2Array([Vector2(0.95, 0), Vector2(0.1, 0.8), Vector2(0.1, 0.3), Vector2(-0.9, 0.3), Vector2(-0.9, -0.3), Vector2(0.1, -0.3), Vector2(0.1, -0.8)]); for k in arrow.size(): arrow[k] = arrow[k].rotated(q[3]) * 0.95
+		v.flat(Vector3(c.x + 2.9, c.y, -4.0), arrow, Toon.NAVY)
+	home.add_child(Toon.part(v.finish()))
 
 func _boards(w: float, h: float, z0: float, z1: float, color: Color, cell: float) -> Toon:  # a row of rounded planks, top-left corner at the origin
 	var v := Toon.new(); var n := maxi(1, roundi(w / cell))
@@ -324,6 +404,7 @@ func sync(S: Sim, look: Vector2, zoom: float, shake: float, bits: Array[Dictiona
 	for d in _moving:
 		if d.has("can"):
 			var c := L.cans[d.can]; d.node.visible = not taken.has(d.can); d.node.position = at(c.x, c.y - 4 - sin(clock * 3 + d.can) * 4); d.node.rotation.y = sin(clock * 1.8 + d.can) * 0.45
+		elif d.has("hatch"): var open: float = S.s[d.hatch.i]; var k := smoothstep(0, 1, (S.t - open) / 0.3) if open else 0.0; d.node.position = Vector3(0, -0.8 * k, -6.2 * k); d.node.visible = k < 1
 		elif d.has("m"):
 			var m: Dictionary = d.m; var q := S.mover_pose(m)
 			if m.k == "platform": d.node.position = at(q.x, q.y)

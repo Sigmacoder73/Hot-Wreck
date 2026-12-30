@@ -136,13 +136,18 @@ func _hills(z: float, follow: float, tops: Callable, cap: Color, body: Color, ri
 ## Land right behind the road, so trees have somewhere to stand. Pits stay open.
 func _bank(color: Color, side: Color) -> void:
 	var v := Toon.new()
-	for i in range(L.poly_at(x0 / K), L.polys.size()):
-		var p := L.polys[i]; var start := p[0].x - (2600.0 if i == 0 else 0.0); var stop := p[-1].x + (4000.0 if i == L.polys.size() - 1 else 0.0); var a := maxf(start, x0 / K - 0.5); var b := minf(stop, x1 / K + 0.5)
+	var first := L.poly_at(x0 / K)
+	while first > 0 and L.linked(first): first -= 1
+	for i in range(first, L.polys.size()):
+		if i > first and L.linked(i): continue   # the land runs on behind a cave
+		var j := i
+		while j < L.polys.size() - 1 and L.linked(j + 1): j += 1
+		var start := L.polys[i][0].x - (2600.0 if i == 0 else 0.0); var stop := L.polys[j][-1].x + (4000.0 if j == L.polys.size() - 1 else 0.0); var a := maxf(start, x0 / K - 0.5); var b := minf(stop, x1 / K + 0.5)
 		if start >= x1 / K: break
 		if b - a < 2: continue
 		var n := maxi(1, int((b - a) / 25)); var front := PackedVector3Array(); var mid := front.duplicate(); var back := front.duplicate(); var up := front.duplicate()
 		for k in n + 1:
-			var x := lerpf(a + 0.5, b - 0.5, float(k) / n); var y := road(x) - 0.4; up.append(Vector3.UP); front.append(Vector3(x * K, y, -4.15)); mid.append(Vector3(x * K, y, -7.5 + sin(x * 0.012) * 0.8)); back.append(Vector3(x * K, y, -12))
+			var x := lerpf(a + 0.5, b - 0.5, float(k) / n); var y := -L.land_y(x) * K - 0.4; up.append(Vector3.UP); front.append(Vector3(x * K, y, -4.15)); mid.append(Vector3(x * K, y, -7.5 + sin(x * 0.012) * 0.8)); back.append(Vector3(x * K, y, -12))
 		v.sheet(front, mid, up, color); v.sheet(mid, back, up, color.darkened(0.09))
 		for d in [-1, 1]:
 			if (d < 0 and a > start) or (d > 0 and b < stop): continue

@@ -22,7 +22,7 @@ var bits: Array[Dictionary] = []
 var dust: Array[Dictionary] = []
 var keys := {gas = false, brake = false}
 var touches := {}                         ## finger number -> "gas" or "brake"
-const LEVELS_VERSION := 6                  ## goes up when the levels change so much that old times mean nothing
+const LEVELS_VERSION := 7                  ## goes up when the levels change so much that old times mean nothing
 var save := {levels = LEVELS_VERSION, open = 1, best = {}, stars = {}, mute = false, car = "buggy", all_cars = false, loved = [], paint = {}, cars = [], skins = [], skin = {}, crates = 0, early = 0, tutorial = false, coins = 0, upgrades = {}}
 var coach: Coach   ## only there during the tutorial
 const OLD_WIN := {"sedan": 1, "classic": 3, "bike": 5, "bus": 7, "monster": 10, "super": 13}   ## before crates, beating these levels gave a car (counted from 0)
@@ -86,6 +86,7 @@ func load_save() -> void:
 		for m in Maps.NAMES.size(): if place.all(func(i): return save.stars.has(m * 8 + i)): for i in [2, 4, 6]: save.stars[m * 8 + i] = 1
 		if version > 3 and save.open >= 20: save.open = defs.size()
 	if version < 4: for m in Maps.NAMES.size(): if map_done(m) and not owns(map_car(m)): save.cars.append(map_car(m))
+	if version < 7: for i in defs.size(): if defs[i].has("forks"): save.best.erase(i)   # these levels got a choice of roads and are longer now. The stars stay
 	save.upgrades = {}
 	if d.get("upgrades") is Dictionary: for id in d.upgrades: if Level.CARS.has(id): save.upgrades[id] = clampi(int(d.upgrades[id]), 0, Level.UPGRADES)
 	if d.has("coins"): save.coins = maxi(0, int(d.coins))
@@ -235,7 +236,9 @@ func to_stop() -> void:
 	begin(); show_screen("play")
 	touches = held; keys = k
 var fuel: Fuel; var _flag_fuel: Fuel; var _empty := 0.0   ## petrol now, petrol when you reached the last flag, and seconds with an empty tank
+var _fork_said := {}   ## what the big words already said about each fork: 1 = choose, 2 = in the cave
 func begin() -> void:
+	_fork_said = {}
 	fuel = Fuel.new(L, _flag_fuel); _empty = 0; world.taken = fuel.taken; ui.set_fuel(fuel.left)
 	S = Sim.new(L, stop); world.stream(S.x, true); ui.set_progress(L, stop); bits.clear(); dust.clear(); dead_time = 0; shake = 0; leftover = 0; _speed = 0; cam = Vector2(S.x + 170, S.y - 80)
 func pause() -> void:
@@ -374,6 +377,10 @@ func _drive(delta: float, gas: int) -> void:
 			_empty += Sim.DT
 			if S.dead == "" and not S.win and ((S.ground > 0 and absf(S.mvx) < 15 and _empty > 0.7) or _empty > 5): _run_dry(); return
 		else: _empty = 0
+		for i in L.forks.size():
+			var f: Dictionary = L.forks[i]
+			if _fork_said.get(i, 0) == 0 and S.x > f.sign - 60 and S.x < f.x0: _fork_said[i] = 1; ui.shout("Over or under?")
+			elif _fork_said.get(i, 0) < 2 and S.x > f.x0 + 300 and S.x < f.x1 - 300 and S.y > L.road_y(S.x) + 90: _fork_said[i] = 2; ui.shout("Underground!")
 		if S.trick and not was:
 			_pad = 0
 			for i in L.tricks.size(): if absf(L.tricks[i].x - S.x) < absf(L.tricks[_pad].x - S.x): _pad = i
