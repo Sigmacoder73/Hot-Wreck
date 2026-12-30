@@ -45,7 +45,7 @@ func load_level(level: Level) -> void:
 	_stage = Node3D.new(); add_child(_stage); _moving.clear(); _flag.clear(); _boost_mats.clear()
 	set_sky(Maps.LOOK[L.theme].sky)
 	map = Maps.new(); _stage.add_child(map); map.build(L)
-	_car = Toon.car(L.car_id); _stage.add_child(_car.root)
+	_car = Toon.car(L.car_id); _stage.add_child(_car.root); _add_rocket(L.car)
 	_add_flag(); stream(L.stops[0].x, true)
 
 # ---- the world is made in slices, a little ahead of the car, and old slices are thrown away ----
@@ -372,6 +372,15 @@ func _add_flag() -> void:
 		var v := Toon.new()
 		for j in 5: v.block(Vector3(0, -(j + 1) * 0.6, -0.15), Vector3(0.6, -j * 0.6, 0.15), Toon.NAVY if (i + j) % 2 else Toon.WHITE, 0.01)
 		var p := Toon.part(v.finish(), Toon.plain()); p.position = at(L.finish_x + 4, L.finish_y - 148, -2) + Vector3(i * 0.6, 0, 0); _stage.add_child(p); _flag.append(p)
+
+## The rocket strapped to the back of the car.
+func _add_rocket(c: Dictionary) -> void:
+	var x: float = -(c.wb + 6) * K; var y: float = c.h * 0.62 * K
+	var v := Toon.new().ball(Vector3(x, y, 0), Vector3(0.85, 0.34, 0.34), Toon.STEEL)
+	v.ball(Vector3(x + 0.62, y, 0), Vector3(0.36, 0.27, 0.27), Toon.RED)
+	v.block(Vector3(x - 1.0, y - 0.22, -0.24), Vector3(x - 0.62, y + 0.22, 0.24), Toon.DARK, 0.1)
+	for d in [-1.0, 1.0]: v.block(Vector3(x - 0.7, y + d * 0.24 - 0.16, -0.08), Vector3(x - 0.24, y + d * 0.24 + 0.16, 0.08), Toon.RED, 0.07)
+	_car.body.add_child(Toon.part(v.finish()))
 
 # ---- pedals: real 3D pedals fixed in front of the camera, hinged at the floor ----
 func _make_pedal(id: String, word: String, w: int, h: int) -> void:

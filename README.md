@@ -24,6 +24,8 @@ The first time you press PLAY, a short tutorial shows you everything. You can pl
 
 There are only two pedals. Get to the end of the level without wrecking your car.
 
+The rocket on the back fills up while you fly. Press **Space** (or tap **NITRO**) for a huge boost.
+
 | | Phone | Keyboard |
 |---|---|---|
 | Gas | Right side of the screen | Right arrow or D |

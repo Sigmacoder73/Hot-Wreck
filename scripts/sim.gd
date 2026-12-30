@@ -19,6 +19,11 @@ const CATCH := 28.0          ## how strongly the car straightens itself when you
 const MASS: Array[float] = [1.0, 1.0, 0.25, 0.25]   ## wheels, then roof: most weight is down low
 const TOTAL := 2.5
 const CRUMBLE_WAIT := 0.34
+## NITRO: the rocket on the back fills up while the car flies. SPACE (or the NITRO button) fires all of it.
+const CHARGE_TIME := 3.0   ## seconds in the air that fill the rocket
+const CHARGE_MIN := 0.34   ## how full it has to be to fire
+const THRUST := 1500.0     ## how hard the rocket pushes
+const BURN := 1.4          ## seconds a full rocket burns
 const ROD_A: Array[int] = [0, 2, 0, 1, 0, 1]
 const ROD_B: Array[int] = [1, 3, 2, 3, 3, 2]
 
@@ -37,6 +42,9 @@ var flips := 0
 var flip_dir := 0.0
 var wild := false          ## landed in this step while still spinning too fast
 var trick := false         ## in the air after a trick pad
+var charge := 0.0          ## how full the rocket is, 0 to 1
+var nitro := 0.0           ## seconds the rocket still burns
+var hot := false           ## still faster than the car's top speed because of the rocket
 var wheel: Array[float] = [0.0, 0.0]
 var x := 110.0; var y := 0.0; var a := 0.0
 var mvx := 0.0; var mvy := 0.0; var w := 0.0
@@ -104,6 +112,11 @@ static func _rect_hit(ax: float, ay: float, r: float, rx: float, ry: float, rw: 
 ## One physics step. gas: 1 forward, -1 brake or reverse, 0 coast.
 ## How many flips it is if the car lands now. The last turn may be a little short.
 func turns() -> int: return int((absf(spin) - 5) / TAU) + 1 if absf(spin) > 5 else 0
+## Fires the rocket, if there is enough in it.
+func fire() -> bool:
+	if charge < CHARGE_MIN or nitro > 0 or dead != "" or win: return false
+	nitro = charge * BURN; charge = 0.0; hot = true
+	return true
 func step(gas: int) -> void:
 	var c := L.car; var g := L.gravity
 	var vmax: float = c.vmax
@@ -124,6 +137,7 @@ func step(gas: int) -> void:
 	elif air and trick: al = -gas * TRICK_TILT * (1.8 if absf(spin) > TAU else 1.0) * DT
 	if air:   # rolling down into a cave the car keeps itself steady, nose a little down, whatever the pedals do
 		for f in L.forks: if s[f.i] and x > f.x0 - 60 and x < f.x0 + 640 and y > f.lid.y1 - 40: al = clampf(30 * (0.35 - a) - 9 * w, -CATCH, CATCH) * DT
+	if air and nitro > 0 and not trick: al = clampf(30 * -a - 9 * w, -CATCH, CATCH) * DT   # the rocket holds the car level, whatever the pedals do
 	var top := TRICK_FAST if trick and absf(spin) > TAU else TRICK_SPIN if trick or absf(spin) > PI else MAX_SPIN
 	var can_spin := absf(w) < top or signf(al) != signf(w)
 	var damp := 1.2 * DT if air and gas == 0 else 0.0
@@ -135,6 +149,7 @@ func step(gas: int) -> void:
 		if damp > 0:
 			vx[i] -= (vx[i] - ux) * damp; vy[i] -= (vy[i] - uy) * damp
 		vy[i] += g * DT
+		if nitro > 0: vx[i] += cos(a) * THRUST * DT; vy[i] += (sin(a) * THRUST - g * 0.5) * DT
 		px[i] += vx[i] * DT; py[i] += vy[i] * DT
 	# ground and moving parts close to the car
 	var near: Array[Level.Seg] = []
@@ -211,6 +226,9 @@ func step(gas: int) -> void:
 			elif vt > -260: vt -= 700 * maxf(-power, 0) * q.mu * DT
 		else: vt -= signf(vt) * minf(absf(vt), ROLL_ON * q.mu * DT)
 		if q.boost and vt > 0 and vt < 980: vt += 4200 * DT
+		if hot and nitro <= 0:   # after the rocket the car slows back down to its own top speed
+			if vt > vmax: vt -= 500 * DT
+			else: hot = false
 		vx[i] += (vt - v0) * tx; vy[i] += (vt - v0) * ty
 		wheel[i] += (gas * vmax if q.mu < 1 and gas else vt) / c.r * DT
 		ground = 0.07
@@ -251,5 +269,7 @@ func step(gas: int) -> void:
 		elif dead == "" and turns() > 0: flips += turns(); flip_dir = signf(spin)
 		spin = 0; trick = false
 	else: spin += da
+	if nitro > 0: nitro = maxf(0, nitro - DT)
+	elif ground <= 0 and dead == "": charge = minf(1, charge + DT / CHARGE_TIME)
 	if cy > L.sink(cx): dead = "fall"
 	if dead == "" and cx > L.finish_x: win = true

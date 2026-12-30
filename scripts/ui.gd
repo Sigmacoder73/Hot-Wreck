@@ -459,7 +459,7 @@ func _make_hud() -> void:
 		var b := _icon(d[0], func(): pass); b.mouse_filter = Control.MOUSE_FILTER_IGNORE; row.add_child(b); icons[d[0]] = {button = b, action = d[1]}
 	_tip = PanelContainer.new(); _tip.add_theme_stylebox_override("panel", box(PAPER, 22)); _tip_text = label("", 25); _tip.add_child(_tip_text); _tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tip_row := CenterContainer.new(); tip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE; tip_row.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE); tip_row.offset_top = 112; tip_row.add_child(_tip); _hud.add_child(tip_row)
-	_make_dial(); _make_tank(); _make_arrow(); _shout = pix("", 12, Color("ffd23f"), 6); _shout.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_make_dial(); _make_tank(); _make_nitro(); _make_arrow(); _shout = pix("", 12, Color("ffd23f"), 6); _shout.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_shout.offset_top = 175; _shout.offset_bottom = 300; _shout.modulate.a = 0; _hud.add_child(_shout)
 	_gain = pix("", 8, AMBER, 5); _gain.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE); _gain.offset_top = 300; _gain.offset_bottom = 380; _gain.modulate.a = 0; _hud.add_child(_gain)
 
@@ -498,6 +498,28 @@ func _make_dial() -> void:
 func set_speed(v: float, top: float) -> void:
 	if absf(v - _kmh) < 0.05 and top == _top: return
 	_kmh = v; _top = top; _dial_text.text = "%d km/h" % roundi(v); _dial.queue_redraw()
+
+## The rocket button above the gas pedal. It fills up with blue while you fly.
+signal nitro_pressed
+var _rocket: Control; var _charge := 0.0; var _burning := false
+func _make_nitro() -> void:
+	_rocket = Control.new(); _rocket.mouse_filter = Control.MOUSE_FILTER_IGNORE; _rocket.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT); _rocket.offset_left = -150; _rocket.offset_right = -22; _rocket.offset_top = -408; _rocket.offset_bottom = -280; _rocket.pivot_offset = Vector2(64, 64); _hud.add_child(_rocket)
+	_rocket.draw.connect(func():
+		var o := Vector2(64, 64); var ready := _charge >= Sim.CHARGE_MIN
+		_rocket.draw_circle(o, 62, INK, true, -1, true); _rocket.draw_circle(o, 55, Color("c3c9e4") if not ready else PAPER, true, -1, true)
+		if _charge > 0.01:   # filled from the bottom up
+			var from := acos(clampf(_charge * 2 - 1, -1, 1)); var pts := PackedVector2Array()
+			for i in 25: pts.append(o + Vector2.from_angle(PI / 2 - from + i * from / 12) * 55)
+			_rocket.draw_colored_polygon(pts, Color("4f8dfd") if ready else Color("9db8f0"))
+		_rocket.draw_colored_polygon(PackedVector2Array([o + Vector2(0, -38), o + Vector2(13, -20), o + Vector2(13, 6), o + Vector2(25, 18), o + Vector2(-25, 18), o + Vector2(-13, 6), o + Vector2(-13, -20)]), RED if ready else Color("8a8fb5"))
+		_rocket.draw_circle(o + Vector2(0, -14), 6, PAPER, true, -1, true)
+		var f := _rocket.get_theme_default_font(); _rocket.draw_string_outline(f, Vector2(0, 107), "NITRO", HORIZONTAL_ALIGNMENT_CENTER, 128, 24, 8, INK); _rocket.draw_string(f, Vector2(0, 107), "NITRO", HORIZONTAL_ALIGNMENT_CENTER, 128, 24, Color.WHITE))
+	icons.nitro = {button = _rocket, action = nitro_pressed}
+func set_nitro(charge: float, burning: bool) -> void:
+	var ready := charge >= Sim.CHARGE_MIN
+	_rocket.scale = Vector2.ONE * (1.0 + 0.06 * absf(sin(Time.get_ticks_msec() / 160.0)) if ready else 1.0)
+	if absf(charge - _charge) < 0.005 and burning == _burning: return
+	_charge = charge; _burning = burning; _rocket.queue_redraw()
 
 ## The fuel meter, next to the speedometer: E is empty, F is full.
 var _tank: Control; var _fuel := 100.0; var _pop := 0.0

@@ -22,6 +22,18 @@ func copy(S: Picker) -> Picker:
 	for k in ["t", "dead", "win", "ground", "power", "spin", "flips", "flip_dir", "trick", "x", "y", "has_can", "a", "mvx", "mvy", "w"]: C.set(k, S.get(k))
 	for k in ["px", "py", "vx", "vy", "s", "wheel"]: C.set(k, S.get(k).duplicate())
 	return C
+## A steady driver, tried first because it is quick: keeps to one speed, and keeps the car level in the air.
+func steady(stop: int, goal: float) -> Array:
+	for tilt: float in [0.2, 0.35, 0.1]:
+		for pace: float in [9999.0, 700.0, 600.0, 520.0, 440.0, 370.0, 300.0]:
+			var S := Picker.new(L, stop); var path := ""
+			while path.length() < 160:
+				var lean := S.a + S.w * tilt
+				var ch := ("G" if S.mvx < pace else "B" if S.mvx > pace + 60 else ".") if S.ground > 0 else "G" if lean > 0.2 else "B" if lean < -0.2 else "."
+				var res := hold(S, ch, goal); path += ch
+				if res > 0: return [S.t, path]
+				if res < 0: break
+	return []
 ## Holds one button for a quarter of a second. Returns 1 when the stretch is won, -1 after a crash.
 func hold(S: Picker, ch: String, goal: float) -> int:
 	for i in 60:
@@ -97,9 +109,31 @@ func ride(stop: int, goal: float) -> Array:
 				if hold(brake, "B", goal) != 0: break
 		hold(wait, ".", goal)
 	return []
+## The word  all  in place of the stretches: the whole level, both roads at every fork. Cans are taken where that is easy.
+func search_all(n: int, id: String) -> void:
+	for k in L.stops.size():
+		var goal := L.stops[k + 1].x if k < L.stops.size() - 1 else L.finish_x; var here := {}
+		for f in L.forks: if f.x0 > L.stops[k].x and f.x0 < goal: here = f
+		for w in (["over", "under"] if here else [""]):
+			way = w; fork = here; var got: Array = []; var first := Vector2(INF, 0)
+			for c in L.cans: if first.x == INF and c.x > L.stops[k].x and c.x < goal and absf(c.y - L.road_y(c.x)) < 60: first = c
+			if w == "under": first = L.cans[here.can]
+			for c in [first, Vector2(INF, 0)]:
+				can = c
+				if not got: got = calm(k, goal) if here else steady(k, goal)
+			if not got and L.movers.any(func(m): return m.k == "platform" and m.x > L.stops[k].x and m.x < goal): got = ride(k, goal)
+			for cruise in ([] if got else [9999.0, 560.0, 470.0, 400.0, 330.0, 270.0]):
+				got = drive(k, goal, cruise, 350, true)
+				if got: break
+			for cruise in ([] if got else [9999.0, 370.0, 270.0, 540.0]):
+				got = drive(k, goal, cruise, 600)
+				if got: break
+			var tag := "%d %s %d" % [n + 1, id + ("/" + w if w else ""), k + 1]
+			print(tag + (" WIN %.2f %s" % got if got else " NONE"))
 func _init() -> void:
 	var a := OS.get_cmdline_user_args(); var n := int(a[0]) - 1; var id := a[1]; L = Level.new(Levels.all()[n], id.get_slice("+", 0), int(id.get_slice("+", 1)) if "+" in id else 0); var bad := 0
 	for w in ["over", "under"]: if w in a: way = w; a.remove_at(a.find(w))
+	if a.size() > 2 and a[2] == "all": search_all(n, id); quit(); return
 	for k in L.stops.size():
 		if a.size() > 2 and not str(k + 1) in a[2].split(","): continue
 		var goal := L.stops[k + 1].x if k < L.stops.size() - 1 else L.finish_x; var got: Array = []

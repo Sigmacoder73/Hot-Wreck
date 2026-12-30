@@ -48,7 +48,7 @@ func _ready() -> void:
 	lab.sound_toggled.connect(func(): ui.sound_toggled.emit()); lab.clank.connect(sound.play); ui.doors_shut.connect(sound.play.bind("clank"))
 	add_child(sound); add_child(ui); load_save()
 	ui.level_picked.connect(func(i): ui.doors(start.bind(i)))
-	ui.resume_pressed.connect(show_screen.bind("play")); ui.restart_pressed.connect(restart); ui.back_pressed.connect(go_back); ui.pause_pressed.connect(pause)
+	ui.resume_pressed.connect(show_screen.bind("play")); ui.restart_pressed.connect(restart); ui.back_pressed.connect(go_back); ui.pause_pressed.connect(pause); ui.nitro_pressed.connect(fire_nitro)
 	ui.next_pressed.connect(func(): ui.doors(show_screen.bind("maps") if _map_end() else start.bind(n + 1))); ui.goto.connect(func(id): ui.doors(show_screen.bind(id)))
 	ui.sound_toggled.connect(func(): save.mute = not save.mute; _apply_mute(); store())
 	ui.unlock_pressed.connect(func(): save.open = defs.size(); save.all_cars = true; save.skins = Prizes.SKINS.keys(); save.coins = maxi(save.coins, 5000); store(); show_screen("levels"))
@@ -216,7 +216,7 @@ func start(i: int) -> void:
 	coach = null; n = i; map = defs[i].theme; L = Level.new(defs[i], save.car, ups(save.car)); world.load_level(L); ui.start_level(i, L); restart(); world.play_intro()
 ## From the very start of the level.
 func restart() -> void:
-	_flag_fuel = null; stop = 0; run_time = 0; crashes = 0; flips = 0; big = 0; clean = true; _paid = {}; _earned = 0
+	_flag_fuel = null; _flag_charge = 0.0; _told_nitro = false; stop = 0; run_time = 0; crashes = 0; flips = 0; big = 0; clean = true; _paid = {}; _earned = 0
 	if coach: coach = Coach.new()
 	to_stop()
 var _paid := {}; var _earned := 0; var _pad := -1   ## what each gold pad has paid in this run, all coins of this run, and the pad you are flying from
@@ -235,12 +235,16 @@ func to_stop() -> void:
 	var held := touches.duplicate(); var k := keys.duplicate()
 	begin(); show_screen("play")
 	touches = held; keys = k
+var _flag_charge := 0.0; var _told_nitro := false   ## what was in the rocket at the last flag
 var fuel: Fuel; var _flag_fuel: Fuel; var _empty := 0.0   ## petrol now, petrol when you reached the last flag, and seconds with an empty tank
 var _fork_said := {}   ## what the big words already said about each fork: 1 = choose, 2 = in the cave
 func begin() -> void:
 	_fork_said = {}
 	fuel = Fuel.new(L, _flag_fuel); _empty = 0; world.taken = fuel.taken; ui.set_fuel(fuel.left)
-	S = Sim.new(L, stop); world.stream(S.x, true); ui.set_progress(L, stop); bits.clear(); dust.clear(); dead_time = 0; shake = 0; leftover = 0; _speed = 0; cam = Vector2(S.x + 170, S.y - 80)
+	S = Sim.new(L, stop); S.charge = _flag_charge; ui.set_nitro(S.charge, false); world.stream(S.x, true); ui.set_progress(L, stop); bits.clear(); dust.clear(); dead_time = 0; shake = 0; leftover = 0; _speed = 0; cam = Vector2(S.x + 170, S.y - 80)
+## SPACE or the NITRO button.
+func fire_nitro() -> void:
+	if screen == "play" and S.fire(): sound.play("whoosh"); ui.shout("NITRO!"); shake = maxf(shake, 7)
 func pause() -> void:
 	if screen == "play": show_screen("paused")
 func release() -> void: touches.clear(); keys.gas = false; keys.brake = false
@@ -315,6 +319,7 @@ func _input(e: InputEvent) -> void:
 			KEY_R: if e.pressed and screen in ["play", "paused"]: go_back()
 			KEY_ENTER, KEY_SPACE:
 				if e.pressed: match screen:
+					"play": if e.keycode == KEY_SPACE: fire_nitro(); get_viewport().set_input_as_handled()
 					"home": lab.use("start")
 					"paused": show_screen("play")
 					"won": ui.next_pressed.emit()
@@ -341,6 +346,8 @@ func _process(delta: float) -> void:
 	if screen == "play" and not ui.busy: _drive(delta, -1 if brake else 1 if gas else 0)
 	if screen == "play":
 		if coach: coach.watch(self, delta, brake); ui.set_coach(coach.text, coach.point)
+		ui.set_nitro(S.charge, S.nitro > 0)
+		if S.charge >= 1 and not _told_nitro and not coach: _told_nitro = true; ui.shout("Tap NITRO!" if DisplayServer.is_touchscreen_available() else "Press SPACE!")
 		ui.set_fuel(fuel.left); ui.set_time(run_time, S.x); _show_challenge(); var now := 0.0 if S.dead else Vector2(S.mvx, S.mvy).length() if S.ground > 0 else absf(S.mvx)
 		_speed = lerpf(_speed, now * Level.KMH, 1 - exp(-delta * 14)); ui.set_speed(_speed, Level.kmh(L.car_id, ups(L.car_id) if not coach else 0))
 	sound.engine(screen == "play" and S.dead == "", Vector2(S.mvx, S.mvy).length() if S else 0.0, (gas and fuel != null and fuel.left > 0) or brake, delta)
@@ -392,9 +399,12 @@ func _drive(delta: float, gas: int) -> void:
 		elif S.trick and S.turns() > maxi(count, 1): ui.shout("x%d" % S.turns())   # counts along while you keep spinning
 		if S.bounced and S.t - _last_boing > 0.2: _last_boing = S.t; sound.play("boing"); shake = maxf(shake, 3)
 		if S.dead == "fall" and L.theme >= 2: _splash()
-		if S.dead == "" and stop < L.stops.size() - 1 and S.x > L.stops[stop + 1].x: stop += 1; _flag_fuel = Fuel.new(L, fuel); ui.set_progress(L, stop); ui.shout(("Trick pad!" if coach else "Trick pads!") if stop == L.stops.size() - 1 else "Trick pad!" if L.tricks.any(func(p): return p.x > L.stops[stop].x and p.x < L.stops[stop + 1].x) else "Checkpoint!"); sound.play("flip")
+		if S.dead == "" and stop < L.stops.size() - 1 and S.x > L.stops[stop + 1].x: stop += 1; _flag_fuel = Fuel.new(L, fuel); _flag_charge = S.charge; ui.set_progress(L, stop); ui.shout(("Trick pad!" if coach else "Trick pads!") if stop == L.stops.size() - 1 else "Trick pad!" if L.tricks.any(func(p): return p.x > L.stops[stop].x and p.x < L.stops[stop + 1].x) else "Checkpoint!"); sound.play("flip")
 		if S.dead != "": _wreck()
 		elif S.win: _win(); return
+	if S.dead == "" and S.nitro > 0:   # the rocket's blue jet
+		var back := Vector2.from_angle(S.a); var up := Vector2(back.y, -back.x); var from: Vector2 = Vector2(S.x, S.y) - back * (L.car.wb + 34) + up * L.car.h * 0.3
+		for i in 3: dust.append({p = from + Vector2(randf_range(-7, 7), randf_range(-7, 7)), v = -back * randf_range(250, 520) + Vector2(S.mvx, S.mvy) * 0.4, life = randf_range(0.12, 0.4), z = randf_range(-0.6, 0.6), c = [Color("ffffff"), Color("8fe0fb"), Color("4f8dfd")][i]})
 	if S.dead == "" and S.ground > 0 and gas and randf() < 0.5:
 		dust.append({p = Vector2(S.px[0], S.py[0] + L.car.r), v = Vector2(-gas * 60 - randf() * 60, -randf() * 50), life = 0.5, z = randf_range(-1.5, 1.5)})
 	for d in dust: d.v.y += d.get("g", 0.0) * delta; d.p += d.v * delta; d.life -= delta

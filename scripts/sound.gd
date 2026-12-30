@@ -28,6 +28,9 @@ func _ready() -> void:
 	var wet := PackedFloat32Array(); wet.resize(RATE * 6 / 10); var soft := 0.0
 	for i in wet.size(): var k := 1.0 - float(i) / wet.size(); soft = lerpf(soft, randf() * 2 - 1, 0.08 + 0.35 * k); wet[i] = soft * k * k * minf(1, i / 500.0) * 0.9
 	_clips.splash = _wav(wet)
+	var jet := PackedFloat32Array(); jet.resize(RATE); var rush := 0.0
+	for i in jet.size(): var k := float(i) / jet.size(); rush = lerpf(rush, randf() * 2 - 1, 0.1 + 0.4 * (1 - k)); jet[i] = (rush + sin(TAU * (90 + 160 * k) * i / RATE) * 0.3) * minf(1, k * 12) * (1 - k) * 0.8
+	_clips.whoosh = _wav(jet)
 	_clips.thud = _hit([52, 78, 131], 0.24, 0.3, 0.0); _clips.clank = _hit([310, 743, 1187], 0.28, 0.16, 0.0); _clips.click = _hit([1400, 2100], 0.05, 0.2, 0.0); _clips.boing = _hit([190], 0.35, 0.3, 14.0)
 
 func _hit(notes: Array, length: float, loud: float, wobble: float) -> AudioStreamWAV:  # metal knock, or a wobbly spring

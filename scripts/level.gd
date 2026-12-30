@@ -3,7 +3,7 @@ extends RefCounted
 ## Turns one entry of levels.gd into ground, moving parts and dangers.
 ## y points DOWN on screen, but "up" in the pieces below is positive.
 
-const GRAVITY := 460.0  ## lower = more air time. How HEAVY the car feels is set at the top of sim.gd
+const GRAVITY := 400.0  ## lower = more air time. How HEAVY the car feels is set at the top of sim.gd
 
 const KMH := 0.18  ## turns physics speed into km/h (20 physics pixels = 1 metre, like the road signs)
 
@@ -121,7 +121,7 @@ func _put_cans(from: int, more: Array) -> void:
 		if cans[k].x - cans[k - 1].x > FAR and cans[k].x - x > 600: cans.append(Vector2(x, road_y(x) - 34))
 	for k: int in more: var x := stops[k - 1].x + 45; cans.append(Vector2(x, road_y(x) - 34))   # and where the level asks for one
 	for p in tricks:
-		var up := 610.0 * sqrt(gravity / GRAVITY); cans.append(Vector2(p.x + 40 + Sim.TRICK_SPEED * up / gravity, p.y - up * up / 2 / gravity - 20))
+		var up := TRICK_UP * sqrt(gravity / GRAVITY); cans.append(Vector2(p.x + 40 + Sim.TRICK_SPEED * up / gravity, p.y - up * up / 2 / gravity - 20))
 	for f in forks: f.can = cans.size(); cans.append(Vector2(f.can_x, y_on(f.line, f.can_x) - 34))   # and one in every cave
 	for i in cans.size():
 		for c in range(floori((cans[i].x - 150) / 300), floori((cans[i].x + 150) / 300) + 1):
@@ -248,9 +248,15 @@ func bounce(length := 120.0, power := 420.0) -> Level:
 	_bounce = power; bouncers.append(Vector3(_x, _y, length))
 	_to(_x + length, _y); _bounce = 0.0; return self
 
+## A landing after a big jump, on a long trampoline: the car bounces straight into the air again. HOP is how hard (290 is about one and a half seconds of flying).
+const HOP := 290.0
+func land(length: float) -> Level:
+	return flat(80).bounce(clampf(length - 260, 240, 480), HOP * sqrt(gravity / GRAVITY)).flat(length - 80 - clampf(length - 260, 240, 480))
+const TRICK_UP := 570.0   ## how hard a trick pad throws
+
 ## A gold trick pad. It throws every car equally high, also where gravity is lower.
 func trick() -> Level:
-	_trick = true; _bounce = 610.0 * sqrt(gravity / GRAVITY); tricks.append(Vector3(_x, _y, 150))
+	_trick = true; _bounce = TRICK_UP * sqrt(gravity / GRAVITY); tricks.append(Vector3(_x, _y, 150))
 	_to(_x + 150, _y); _bounce = 0.0; _trick = false; return self
 
 ## FORKS: a trapdoor in the road. Drive over it fast and it stays shut. Slow down in front of it and it opens (speed up again and it shuts), and you roll into the cave.
