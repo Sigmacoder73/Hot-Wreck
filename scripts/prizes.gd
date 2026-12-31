@@ -22,7 +22,7 @@ static func roll(luck: float) -> String:
 
 ## COINS. Every flip pays, and a bigger one pays more: nothing, single, double, triple and so on. The last number is for anything bigger.
 const FLIP_COINS := [0, 10, 25, 50, 100, 150, 250]
-const WIN_COINS := [10, 20, 30, 40, 50, 60, 70, 100]   ## for finishing the first, second ... level of a map. The first time pays double
+const WIN_COINS := [10, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 100]   ## for finishing the first, second ... level of a map. The first time pays double
 const CRATE_COINS := [50, 150]     ## every crate has this many coins, from ... to ...
 const DOUBLE_COINS := 150          ## and this many extra when you already have the prize
 const PRICES := [100, 250, 500]    ## what the first, second and third speed upgrade of a car cost

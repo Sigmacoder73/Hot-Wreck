@@ -174,10 +174,10 @@ func _one_star() -> Control:
 var _levels_title: Pix; var _levels_back: TextureRect; var _driving: Label; var _change_car: Button
 func _make_levels() -> void:
 	var c := _screen("levels", Color("3d438a")); _levels_back = _picture(0, 0); _full(_levels_back); _levels_back.modulate = Color("6d72a8"); c.add_child(_levels_back)
-	var col := _page(c, 90); _change_car = button("Car", goto.emit.bind("garage")); var tools: Array = [button("Unlock all (testing)", unlock_pressed.emit)] if OS.has_feature("editor") else []   # only when started from Godot, never on the website or phone
+	var col := _page(c, 30); _change_car = button("Car", goto.emit.bind("garage")); var tools: Array = [button("Unlock all (testing)", unlock_pressed.emit)] if OS.has_feature("editor") else []   # only when started from Godot, never on the website or phone
 	_levels_title = _head(col, "", tools + [_coin_pill(), _change_car, button("Maps", goto.emit.bind("maps"))])
 	var mid := CenterContainer.new(); mid.size_flags_vertical = Control.SIZE_EXPAND_FILL; col.add_child(mid)
-	_grid = GridContainer.new(); _grid.columns = 4; _grid.add_theme_constant_override("h_separation", 20); _grid.add_theme_constant_override("v_separation", 18); mid.add_child(_grid)
+	_grid = GridContainer.new(); _grid.columns = 7; _grid.add_theme_constant_override("h_separation", 8); _grid.add_theme_constant_override("v_separation", 18); mid.add_child(_grid)
 	var pill := PanelContainer.new(); pill.add_theme_stylebox_override("panel", box(INK, 24, 0)); pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; _driving = label("", 25, PAPER); pill.add_child(_driving); col.add_child(pill)
 
 func fill_levels(defs: Array, map: int, open: Callable, stars: Dictionary, car: String, early_left: bool) -> void:
@@ -185,16 +185,16 @@ func fill_levels(defs: Array, map: int, open: Callable, stars: Dictionary, car: 
 	for old in _grid.get_children(): _grid.remove_child(old); old.queue_free()
 	var mine: Array = range(defs.size()).filter(func(i): return defs[i].theme == map)
 	for i: int in mine:
-		var b := button("", level_picked.emit.bind(i), false, Vector2(262, 218)); b.disabled = not open.call(i); b.set_meta("level", i)
+		var b := button("", level_picked.emit.bind(i), false, Vector2(166, 218)); b.disabled = not open.call(i); b.set_meta("level", i)
 		var v := _full(VBoxContainer.new()); v.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_theme_constant_override("separation", 5); b.add_child(v)
 		if b.disabled: v.add_child(_lock()); v.modulate.a = 0.9
 		else: v.add_child(pix(str(i + 1), 6.5, Maps.COLORS[map]))
-		_add(v, label(defs[i].name, 22, PAPER if b.disabled else INK))
-		_add(v, label(Levels.LENGTHS[i - mine[0]], 20, PAPER if b.disabled else Color("5b6088")))
+		_add(v, label(defs[i].name, 17, PAPER if b.disabled else INK))
+		_add(v, label(Levels.LENGTHS[i - mine[0]], 17, PAPER if b.disabled else Color("5b6088")))
 		if not b.disabled: v.add_child(_star_row(func(): return stars.get(i, 0), 15))
 		if not b.disabled:
 			var row := HBoxContainer.new(); row.alignment = BoxContainer.ALIGNMENT_CENTER; row.add_theme_constant_override("separation", 9); row.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(row); row.add_child(_crate_icon(30))
-			row.add_child(label("Under " + clock(Prizes.limit(Level.par_of(defs[i], car))) if i >= Prizes.EARLY_LEVELS or early_left else "Both won", 21, Color("8a5a00")))
+			row.add_child(label("Under " + clock(Prizes.limit(Level.par_of(defs[i], car))) if i >= Prizes.EARLY_LEVELS or early_left else "Both won", 17, Color("8a5a00")))
 		_grid.add_child(b)
 
 # ---- step 2: pick a car. The car itself is 3D, see lab.gd ----

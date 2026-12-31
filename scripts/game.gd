@@ -22,7 +22,7 @@ var bits: Array[Dictionary] = []
 var dust: Array[Dictionary] = []
 var keys := {gas = false, brake = false}
 var touches := {}                         ## finger number -> "gas" or "brake"
-const LEVELS_VERSION := 8                  ## goes up when the levels change so much that old times mean nothing
+const LEVELS_VERSION := 9                  ## goes up when the levels change so much that old times mean nothing
 var save := {levels = LEVELS_VERSION, open = 1, best = {}, stars = {}, mute = false, car = "buggy", all_cars = false, loved = [], paint = {}, cars = [], skins = [], skin = {}, crates = 0, early = 0, tutorial = false, coins = 0, upgrades = {}}
 var coach: Coach   ## only there during the tutorial
 const OLD_WIN := {"sedan": 1, "classic": 3, "bike": 5, "bus": 7, "monster": 10, "super": 13}   ## before crates, beating these levels gave a car (counted from 0)
@@ -85,6 +85,14 @@ func load_save() -> void:
 			save[k] = moved
 		for m in Maps.NAMES.size(): if place.all(func(i): return save.stars.has(m * 8 + i)): for i in [2, 4, 6]: save.stars[m * 8 + i] = 1
 		if version > 3 and save.open >= 20: save.open = defs.size()
+	if version < 9:  # 8 levels on a map became 14. The old ones moved along, and a finished map stays finished
+		var place := [0, 1, 3, 5, 7, 9, 10, 13]
+		for k in ["best", "stars"]:
+			var moved := {}
+			for i: int in save[k]: if i < 32: moved[i / 8 * 14 + place[i % 8]] = save[k][i]
+			save[k] = moved
+		for m in Maps.NAMES.size(): if place.all(func(p): return save.stars.has(m * 14 + p)): for p in [2, 4, 6, 8, 11, 12]: save.stars[m * 14 + p] = 1
+		if save.open >= 32: save.open = defs.size()
 	if version < 4: for m in Maps.NAMES.size(): if map_done(m) and not owns(map_car(m)): save.cars.append(map_car(m))
 	if version < 8: save.best = {}   # every level got two or more underground roads and is longer now. The stars stay
 	save.upgrades = {}

@@ -7,7 +7,7 @@ A 3D cartoon stunt driving game. Jump the gaps, dodge the hammers, and try to la
 ![The Hot Wreck main screen](docs/home.jpg)
 
 - **4 maps:** Earth, Snow, Lava Falls and a Cruise Ship
-- **32 levels** with checkpoints, from 50 seconds to 6 minutes long
+- **56 levels** (14 per map) with checkpoints, from 50 seconds to 6 minutes long
 - A short tutorial that teaches the pedals, petrol and flips
 - **7 cars** to earn, each with its own speed and feel
 - **3 skins** to find in prize crates: Blaze, Frozen and Galaxy
@@ -42,7 +42,7 @@ The rocket on the back fills up while you fly. Press **Space** (or tap **NITRO**
 
 ## The maps
 
-Finish all eight levels of a map to open the next one. They get longer as you go: 0:50, 1:30, 2:00, 2:30, 3:00, 3:45, 4:00 and then 6 minutes.
+Finish all 14 levels of a map to open the next one. They get longer as you go, from 50 seconds up to 6 minutes.
 
 | Earth | Snow |
 |---|---|
